@@ -1,0 +1,84 @@
+# Roadmap hoàn thiện AnyUSB tới "cài app là dùng được"
+
+**Định hướng (không thay đổi):** AnyUSB là nền tảng chia sẻ USB cho điện tử /
+embedded / robotics — mouse, keyboard, PLC programming, COM port, chip/debugger,
+module — kể cả thiết bị nhạy thời gian. Người dùng cuối **chỉ cần cài app và dùng
+thiết bị bình thường**; công cụ cần thiết do app tự cài. Nền tảng: Windows, Linux,
+Android không root (Android chỉ làm host). Các use case cốt lõi xếp trước theo giá
+trị: **serial/COM ổn định (PLC programming) → HID → thiết bị khác**.
+
+Kiến trúc giữ nguyên: forwarding USB/IP toàn thiết bị qua control plane đã ghép cặp
+(xem [audit](audit-windows-m1.md)). Roadmap này là thứ tự mốc; mỗi mốc có tiêu chí
+kiểm nhận bằng chứng thật, không có nhãn PASS từ fixture/mock.
+
+## M1 — Windows dùng được thật (PR này)
+
+Phạm vi: hoàn thiện phần lõi end-to-end **trên Windows** như brief M1; không Android,
+không đụng driver-level nặng.
+
+- Cài thật trên DESKTOP-1JEAMUN: usbipd-win 5.3.0 + usbip-win2 0.9.8.1 + service AnyUSB
+  theo đúng `scripts/install-windows.ps1` (bằng chứng transcript).
+- Kịch bản thật khi có thiết bị: share → connect → readiness → đọc/ghi dữ liệu →
+  unplug/replug tự nối lại → disconnect (thiết bị nào cắm được: USB stick / ESP32 /
+  USB-serial). Nếu không có thiết bị serial: ghi nhận rõ "chờ thiết bị" và chuyển
+  kịch bản COM sang M2.
+- CI workflow GitHub Actions (Windows + Ubuntu) — org billing đang đỏ, **không gate
+  theo CI**, chỉ để sau này bật.
+- Cắt phiên bản **0.2.0**: bump version, changelog phát hành, build installer Windows
+  x64 + deb Ubuntu 24.04 trên máy này nếu đủ công cụ (Electron zip + NSIS), иначе ghi
+  rõ bước còn thiếu.
+- README/AGENTS/CHANGELOG chuẩn kỹ sư + roadmap này.
+
+Tiêu chí Done M1: mọi lệnh cài/chạy có log thật trong `docs/test-report/`; PR lớn vào
+main; merge theo chuẩn (test local pass + self-review diff + `--match-head-commit`).
+
+## M2 — Serial/COM cho PLC programming (ưu tiên cao nhất sau M1)
+
+Use case chính của chủ: lập trình PLC qua USB-serial trên máy không cắm cable trực
+tiếp. Cần **hai máy Windows thật** (hoặc Windows host ↔ Linux client):
+
+- Cắm adapter USB-serial thật (CH340 / CP210x / FTDI) → thiết bị cuối: PLC hoặc
+  vi điều khiển.
+- Kiểm nhận: flash/nạp phần mềm qua cổng COM forward; đo độ trễ và tỷ lệ lỗi
+  truyền; thời gian reattach sau mất mạng/ngủ-thức; **số COM có đổi sau reattach
+  không** (adapter không serial) — nếu đổi, quyết định UX: thông báo "COM đã đổi"
+  trong UI + CLI; nếu cần, gợi ý quy tắc đặt tên cổng theo thiết bị.
+- Ngủ/thức Windows: kết nối phải tự khôi phục sau resume, đo thời gian.
+- Kịch bản "IDE đang mở cổng COM khi thiết bị reattach": cổng phải biến mất/xuất
+  hiện sạch, không treo handle ở phía ứng dụng.
+
+## M3 — Linux desktop sạch (Ubuntu 24.04)
+
+- Cài deb trên máy Ubuntu sạch (QEMU hoặc máy thật), chạy qua toàn bộ luồng: ghép
+  cặp, share, connect, serial.
+- Bổ sung module `usbip` khớp kernel (đã có fallback `linux-modules-extra`) — kiểm
+  thật.
+- Ứng dụng menu + polkit (`desktop.md` còn `UNVERIFIED` mục này).
+
+## M4 — HID + debug probe (ST-Link / J-Link / CMSIS-DAP)
+
+- Điền ma trận `UNVERIFIED` trong `docs/general-usb-support.md:461-466` bằng thiết bị
+  thật: mouse/keyboard (HID), probe + OpenOCD/pyOCD/CubeProgrammer.
+- HID là thiết bị nhạy thời gian: đo input latency và độ ổn định keepalive.
+
+## M5 — Android host (không root) — ghi rõ: làm sau M1
+
+- Android chỉ làm host (máy cắm thiết bị). Client không chạy trên Android.
+- Giai đoạn 1: chỉ control plane — Android gọi API peer đã có (`docs/api/openapi.json`)
+  để chia sẻ thiết bị của nó cho máy tính (ESP flash qua built-in engine là trường
+  hợp đầu).
+- Giai đoạn 2 (nếu cần): forwarding USB/IP host qua adb/TCP từ thiết bị Android sang
+  máy tính — thiết kế riêng, không đụng contract hiện có.
+- Không hứa root, không client vhci trên Android.
+
+## M6 — Phân phối
+
+- Ký số installer Windows (hiện chưa ký — desktop-packaging.md:8-9) + in-app update.
+- Tạo release GitHub kèm checksum.
+
+## Ranh giới rõ ràng
+
+- Không thu hẹp model/contract về một demo hay một board.
+- Không dựng driver riêng ngoài hợp đồng adapter chung (`agent/platform/`).
+- Driver-level nặng (UDE riêng, filter driver) — chỉ cân nhắc nếu M2/M4 chứng minh
+  usbip-win2 không đủ; thời điểm đó ghi lý do và báo trước.

@@ -13,13 +13,25 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/anmh1205/anyusb/agent/platform"
 	"golang.org/x/sys/windows/registry"
 )
 
-type Adapter struct{ host, client, identity string }
+type Adapter struct {
+	host, client, identity string
+	// Windows reports a device's ACPI location path through
+	// DEVPKEY_Device_LocationPaths, and that read can transiently return
+	// nothing while the PnP service is busy (for example right after a
+	// device is disabled and re-enabled). The stable device ID is derived
+	// from the location path, so an empty read must not mint a second
+	// identity for the same physical port. The adapter therefore remembers
+	// the last reported location per Windows instance ID.
+	mu        sync.Mutex
+	locations map[string]string
+}
 
 var _ platform.Adapter = (*Adapter)(nil)
 var hardwareID = regexp.MustCompile(`(?i)^USB\\VID_([0-9a-f]{4})&PID_([0-9a-f]{4})`)
@@ -45,6 +57,7 @@ func New(host, client string) (*Adapter, error) {
 	}
 	return &Adapter{
 		host: resolve(host, "usbipd.exe", "usbipd-win"), client: resolve(client, "usbip.exe", "USBip"), identity: id,
+		locations: make(map[string]string),
 	}, nil
 }
 
@@ -263,14 +276,7 @@ func (a *Adapter) inventory(ctx context.Context) ([]platform.Device, map[string]
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	locations := make(map[string]string)
-	virtual := make(map[string]bool)
-	for _, item := range ports {
-		virtual[strings.ToUpper(item.InstanceID)] = item.Virtual
-		if item.Location != "" {
-			locations[strings.ToUpper(item.InstanceID)] = strings.ToUpper(item.Location)
-		}
-	}
+	locations, virtual := a.mergeLocations(ports, state)
 	devices := make([]platform.Device, 0)
 	byBus := make(map[string]deviceState)
 	for _, item := range state {
@@ -301,6 +307,42 @@ func (a *Adapter) inventory(ctx context.Context) ([]platform.Device, map[string]
 		byBus[item.BusID] = item
 	}
 	return devices, byBus, ports, nil
+}
+
+// mergeLocations builds the location lookup for one inventory pass and keeps
+// the stable identity across transient empty DEVPKEY_Device_LocationPaths
+// reads: paths that arrive refresh the per-instance cache, and instances
+// whose fresh read came back empty keep their cached path.
+func (a *Adapter) mergeLocations(ports []pnpDevice, state []deviceState) (map[string]string, map[string]bool) {
+	locations := make(map[string]string)
+	virtual := make(map[string]bool)
+	for _, item := range ports {
+		upper := strings.ToUpper(item.InstanceID)
+		virtual[upper] = item.Virtual
+		if item.Location != "" {
+			locations[upper] = strings.ToUpper(item.Location)
+		}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, item := range ports {
+		upper := strings.ToUpper(item.InstanceID)
+		if location, ok := locations[upper]; ok {
+			a.locations[upper] = location
+		}
+	}
+	for _, item := range state {
+		if item.BusID == "" || !hardwareID.MatchString(item.InstanceID) {
+			continue
+		}
+		upper := strings.ToUpper(item.InstanceID)
+		if _, fresh := locations[upper]; !fresh {
+			if cached, ok := a.locations[upper]; ok {
+				locations[upper] = cached
+			}
+		}
+	}
+	return locations, virtual
 }
 
 func (a *Adapter) ListLocalDevices(ctx context.Context) ([]platform.Device, error) {

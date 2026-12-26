@@ -233,3 +233,24 @@ func TestWindowsServiceCheckRequiresRunningState(t *testing.T) {
 		t.Fatalf("stopped service check = %+v", got)
 	}
 }
+
+func TestAdapterLocationCacheKeepsOneIdentityAcrossEmptyReads(t *testing.T) {
+	adapter := &Adapter{locations: make(map[string]string)}
+	instance := `USB\VID_048D&PID_5702\5&30741CDD&0&5`
+	shared := []deviceState{{BusID: "1-5", InstanceID: instance}}
+	located := []pnpDevice{{InstanceID: instance, Location: `ACPI(_SB_)#ACPI(PC00)#ACPI(XHCI)#ACPI(RHUB)#ACPI(HS05)`}}
+
+	first, _ := adapter.mergeLocations(located, shared)
+	if first[strings.ToUpper(instance)] == "" {
+		t.Fatalf("first read lost the location path: %v", first)
+	}
+	second, _ := adapter.mergeLocations([]pnpDevice{{InstanceID: instance}}, shared)
+	if second[strings.ToUpper(instance)] != first[strings.ToUpper(instance)] {
+		t.Fatalf("empty read changed the identity source: %v vs %v", second, first)
+	}
+	relocated := []pnpDevice{{InstanceID: instance, Location: `ACPI(_SB_)#ACPI(PC00)#ACPI(XHCI)#ACPI(RHUB)#ACPI(HS14)`}}
+	third, _ := adapter.mergeLocations(relocated, shared)
+	if third[strings.ToUpper(instance)] != strings.ToUpper(relocated[0].Location) {
+		t.Fatalf("fresh path did not replace the cached one: %v", third)
+	}
+}

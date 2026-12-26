@@ -135,8 +135,11 @@ if ($Python) {
     Write-Warning '-Python is deprecated and no longer required; AnyUSB includes a built-in ESP engine.'
 }
 if ($existingService) {
-    & "$env:SystemRoot\System32\sc.exe" config anyusbd 'binPath=' $binary 'start=' 'auto' | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw 'Failed to update the existing anyusbd service.' }
+    # sc.exe config drops the quoted binary path under Windows PowerShell 5.1
+    # argument passing; Change() through CIM handles the quoted path safely.
+    $service = Get-CimInstance Win32_Service -Filter "Name='anyusbd'"
+    $updated = $service | Invoke-CimMethod -MethodName Change -Arguments @{ PathName = $binary }
+    if ($updated.ReturnValue -ne 0) { throw "Failed to update the existing anyusbd service (Change returned $($updated.ReturnValue))." }
 } else {
     New-Service -Name anyusbd -DisplayName 'AnyUSB Agent' -BinaryPathName $binary -StartupType Automatic | Out-Null
 }
