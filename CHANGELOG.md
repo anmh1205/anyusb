@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## 0.2.0 — 2026-12-26
+
+- Fixed a Windows device-identity flap found by the real-machine M1 run: when
+  the transient PnP read of `DEVPKEY_Device_LocationPaths` returned nothing
+  (observed right after a device disable/enable cycle), the adapter minted a
+  second stable ID for the same physical port, so saved shares and connections
+  failed with "device not found". The adapter now keeps the last reported
+  location path per Windows instance ID, and a regression test locks the
+  identity across empty reads.
+- Completed the Windows M1 core loop end to end on real hardware and documented
+  the remaining acceptance path: the current state audit
+  ([audit](docs/audit-windows-m1.md)) and the milestone plan to
+  "install the app and use the device" ([roadmap](docs/roadmap.md), serial/COM
+  for PLC programming first, Android host later).
+- Added the GitHub Actions workflow (Windows + Ubuntu test, four-target
+  cross-build). The organization's Actions billing is currently exhausted, so
+  CI is not a gate; local `go build/vet/test` remains the acceptance command.
+- Real-machine Windows evidence lives in
+  [docs/test-report/m1-windows-desktop.md](docs/test-report/m1-windows-desktop.md).
 - Reviewed UI/UX, installation, and core reliability across host and client workflows:
   - Fixed `agent/mesh` lock contention (`hostMu` vs `mu` and per-connection `statsMu`) so live USB/IP relay traffic never stalls behind Windows PnP/PowerShell or Linux inventory/export calls.
   - Fixed zombie-tunnel reconnect deadlocks during NAT route flips by adding WebSocket ping keepalives, immediate tunnel-loss wakeup in `followLease`, and superseding stale same-owner tunnels in `acquireWithPolicy`.
