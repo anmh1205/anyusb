@@ -1,0 +1,43 @@
+name: CI
+
+# The organization's GitHub Actions billing is currently exhausted, so this
+# workflow will not run until billing is restored. Do not gate local work on
+# it; use `go build ./...`, `go vet ./...` and `go test ./...` (or
+# `scripts/build.ps1`) on a supported OS instead.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: go vet
+        run: go vet ./...
+      - name: go test
+        run: go test ./...
+      - name: build native target
+        run: go build -trimpath ./agent/cmd/anyusbd ./cli
+
+  build-matrix:
+    name: cross-build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: build all four targets
+        shell: pwsh
+        run: ./scripts/build.ps1

@@ -3,6 +3,16 @@
 Share USB devices between Windows and Linux over LAN or Tailscale. AnyUSB
 uses the operating system's USB/IP driver to attach a remote device locally.
 
+## Status and roadmap
+
+- Current state, verified evidence and open gaps: [state audit](docs/audit-windows-m1.md).
+- Milestones to "install the app and use the device", with serial/COM for PLC
+  programming first and the non-rooted Android host later:
+  [roadmap](docs/roadmap.md).
+- GitHub Actions runs the test suite on Windows and Ubuntu, but the
+  organization's Actions billing is currently exhausted, so treat local
+  `go build ./... && go vet ./... && go test ./...` as the acceptance gate.
+
 ## Desktop app
 
 Install AnyUSB on both computers and open it from the Start menu or Ubuntu's
