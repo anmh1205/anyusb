@@ -71,43 +71,90 @@ Headless Chrome (puppeteer-core) loaded the authorized loopback URL produced by
 - Clicking **Kiểm tra dịch vụ và driver** ran doctor from the browser: all 12
   checks OK/optional, no console errors in either pass.
 
-## 4. Real-run findings and the pending final validation
+## 4. Real-run findings (both fixed in this PR)
 
-**Finding (fixed in this PR): Windows device-identity flap.** The first real
-pairing attempt (service as USB host, a second side-by-side agent as the
-managed client) paired successfully over the real TLS channel, but the managed
-share failed with `device not found`. Cause: the stable device ID is hashed
-from the ACPI location path
-(`agent/platform/windows/adapter_windows.go`, `inventory` →
+**Finding 1: Windows device-identity flap.** The first two real pairing
+attempts (service as USB host, a second side-by-side agent as the managed
+client) paired successfully over the real TLS channel, but the managed share
+failed with `device not found`. Cause: the stable device ID is hashed from the
+ACPI location path (`agent/platform/windows/adapter_windows.go`, `inventory` →
 `sha256("anyusb-device-v1" + machineGuid + location)`), and the
 `DEVPKEY_Device_LocationPaths` PnP read transiently returns nothing right
 after a device is disabled and re-enabled. The adapter then fell back to
 `instance:<InstanceId>` and minted a second identity for the same physical
-port. Both PnP listing runs of this test reproduced the flap — the device
-appeared as `bb0c22…` (ACPI path) and `b5b5af…` (`instance:` fallback)
-minutes apart, which is exactly how an operator's saved share or connection
-breaks with "device not found".
+port: the device appeared as `bb0c22…` (ACPI path) and `b5b5af…` (`instance:`
+fallback) minutes apart, which is exactly how an operator's saved share or
+connection breaks with "device not found". Fix: the adapter remembers the
+last reported location per Windows instance ID (`Adapter.mergeLocations`) and
+reuses the cached path when a fresh read comes back empty, so one physical
+port keeps exactly one stable ID;
+`TestAdapterLocationCacheKeepsOneIdentityAcrossEmptyReads` locks it. The
+final run below validates the fix inside the running service.
 
-Fix: the adapter now remembers the last reported location per Windows
-instance ID (`Adapter.mergeLocations`) and reuses the cached path when a fresh
-read comes back empty, so one physical port keeps exactly one stable ID;
-`TestAdapterLocationCacheKeepsOneIdentityAcrossEmptyReads` locks the behavior.
-The installed service still ran the pre-fix binary during these attempts, so
-the final loopback attach below also validates the fix in the running service.
+**Finding 2: installer `-Upgrade` failure.** The first upgrade attempt stopped
+the service, replaced the binaries, and then failed: `sc.exe config anyusbd
+'binPath=' $binary 'start=' 'auto'` printed usage because Windows PowerShell
+5.1 argument passing mangles the quoted service binary path. The script now
+updates the service through the CIM `Win32_Service.Change` method, which
+handles the quoted path correctly; a second live upgrade run completed and
+the service started with the fixed binary.
 
-**Remaining pending validation (one elevated run):** redeploy the fixed
-binaries to the service (`install-windows.ps1 -DesktopInstaller -Upgrade`),
-then: share → connect (`--confirm-risk`, policy `input`) on the onboard ITE
-HID (`048d:5702`, vendor-defined — not a mouse or keyboard; the Bluetooth
-radio is deliberately excluded to protect paired peripherals) → real
-`usbip.exe` attach through the managed tunnel with the real `usbip2_ude`
-driver → PnP/binding readiness → `pnputil /disable-device` + `/enable-device`
-(the exact churn that triggered the flap) → automatic re-attach timing →
-disconnect restores the native Windows stack. The side-by-side agent needs
-`-ui-listen 127.0.0.1:0` because the installed service already owns the
-default port — documented here as an operational note for lab setups.
+## 5. Real managed loopback of a real USB device — PASS
 
-## 5. Known limits of this run
+**Final run (fixed service binary; transcripts `anyusb-redeploy2-log.txt` and
+`anyusb-m1-test-log.txt`):** device under test = onboard ITE HID `048d:5702`
+(vendor-defined HID, not a mouse or keyboard; the Intel Bluetooth radio was
+deliberately excluded to protect paired peripherals). One installed service
+acted as USB host, a second side-by-side agent acted as the managed client,
+both on this machine.
+
+**Final run (fixed service binary, transcript `anyusb-m1-final` inside
+`anyusb-redeploy2-log.txt` + `anyusb-m1-test-log.txt`):** device under test =
+onboard ITE HID `048d:5702` (vendor-defined HID, not a mouse or keyboard; the
+Intel Bluetooth radio was deliberately excluded to protect paired
+peripherals). One installed service acted as USB host, a second side-by-side
+agent acted as the managed client, both on this machine.
+
+- `share --managed` bound the device in usbipd-win (`PersistedGuid` set,
+  stub device `USB\VID_80EE&PID_CAFE` created by usbipd) and the client listed
+  it over the paired TLS channel.
+- `connect --peer … --confirm-risk --wait 90s` acquired the lease, opened the
+  loopback tunnel, and the real `usbip.exe` imported the device:
+  `Port 01: Integrated Technology Express, Inc. : RGB LED Controller (048d:5702)
+  -> usbip://127.0.0.1:54182/1-5, mode: zero-copy`. The virtual device bound
+  `HidUsb` with `status=ready`; a vendor-defined HID collection child reported
+  `driver_missing`, so the aggregate readiness correctly showed `degraded`
+  until the root device binding settled. Tunnel byte counters moved
+  (2,864 up / 4,514 down) and the connection reached `phase=ready`.
+- `disconnect` + `unshare` removed the import, cleared the usbipd binding
+  (`ClientIPAddress` null, no persisted GUID), restored the device to the
+  native Windows stack, and revoked the pairing on both sides.
+- The device-identity fix held: the device kept one stable ID
+  (`bb0c2267…`, hashed from the ACPI location path) from listing through
+  share, and the share succeeded where both pre-fix runs failed with
+  `device not found`.
+- Side-by-side agents need `-ui-listen 127.0.0.1:0` because the installed
+  service owns the default port — operational note for lab setups.
+
+**Physical unplug/replug of an exported device was not scripted here:** the
+native device instance is absent while it is exported, so `pnputil
+/disable-device` correctly reports "The device is not connected". Automatic
+re-attach after transport loss is covered on real binaries by the mock
+`network-loss` scenario (§2) and by the earlier adverse-network Linux lab
+(`docs/test-report/desktop-usb-forwarding.md:14-35`); a hand-held unplug with
+a user device stays in the M2 acceptance list.
+
+**Finding (fixed in this PR): installer `-Upgrade` failure.** The first
+upgrade attempt stopped the service, replaced the binaries, and then failed:
+`sc.exe config anyusbd 'binPath=' $binary 'start=' 'auto'` printed usage
+because Windows PowerShell 5.1 argument passing mangles the quoted service
+binary path (`binPath=` must be followed by the quoted path, and the embedded
+quotes split the argument). `install-windows.ps1` now updates the service
+through the CIM `Win32_Service.Change` method, which handles the quoted path
+correctly; a second live upgrade run completed and the service started with
+the fixed binary.
+
+## 6. Known limits of this run
 
 - `go test -race` was not run on this machine: it needs cgo with a C compiler
   and no mingw-w64 gcc is installed. `go test ./...` and `go vet ./...` pass.

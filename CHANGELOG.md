@@ -4,6 +4,12 @@
 
 ## 0.2.0 — 2026-12-26
 
+- Fixed the Windows `-Upgrade` path of `scripts/install-windows.ps1`: the
+  `sc.exe config` invocation lost the quoted service binary path under Windows
+  PowerShell 5.1 argument passing, so a live upgrade failed to update the
+  service. The script now changes the service path through the CIM
+  `Win32_Service.Change` method. Found by the first live upgrade run on
+  DESKTOP-1JEAMUN.
 - Fixed a Windows device-identity flap found by the real-machine M1 run: when
   the transient PnP read of `DEVPKEY_Device_LocationPaths` returned nothing
   (observed right after a device disable/enable cycle), the adapter minted a
