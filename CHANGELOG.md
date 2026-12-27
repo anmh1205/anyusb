@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- Tunnel relay teardown is deterministic on Windows: when one pump finishes
+  (peer close, EOF, or cancellation) the relay now closes BOTH connections
+  instead of deadline-tricking them — a pump parked in a deadline-less read
+  on Windows IOCP only unblocks on Close — and it waits at most 2 s for the
+  second pump before returning. New relay tests pin half-close teardown,
+  cancellation mid-copy, and backpressure without deadlock (`go test -race`
+  clean).
+- Load harnesses for the layer that needs no hardware (mock scenarios, not
+  hardware evidence): the mock adapter grows `echo` and `echo-storm`
+  backends — echo every byte back; the storm drops each connection after
+  20–90 s — plus `ConnForSoak`/`EnableSoakDriver` so a soak driver can own
+  the live import connection instead of the idle-drain monitor.
+  `agent/mesh/soak_test.go` runs a ≥2 h tunnel soak (uptime %, reattach
+  count, burst latency p50/p95/p99, throughput) with
+  `go test -tags soak -run TestSoakTunnel -timeout 3h ./agent/mesh/`.
+- Throughput benches (`go test -bench` in `agent/mesh`): the full-tunnel
+  echo round trip moves 48–192 MB/s and the relay alone 71–693 MB/s at 4/16/
+  64 KiB chunks on the dev desktop — two to three orders of magnitude above
+  the 400 KB/s USB-serial ceiling the tunnel must stay wider than.
+- Fuzz targets for the parsers that read data produced outside our control:
+  `FuzzUSBIPEndpoint` and `FuzzRemoteList` (usbip CLI output) and
+  `FuzzImportRequestHeader` (the 40-byte usbip import request) — 45 s each,
+  no findings.
+
 - Remote monitor (the "look through the peers" layer): the peer plane now
   exposes the agent's doctor verdict (`GET /v1/doctor`) and its service log
   tail (`GET /v1/log-tail`, last 400 lines / 64 KiB, injected by the anyusbd

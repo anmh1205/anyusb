@@ -207,7 +207,7 @@ func (a *testAdapter) WatchHotplug(ctx context.Context) (<-chan platform.Hotplug
 }
 func (a *testAdapter) Doctor(context.Context) []platform.Check { return nil }
 
-func nodeForTest(t *testing.T, ctx context.Context, adapter platform.Adapter, backend string) (*Node, string) {
+func nodeForTest(t testing.TB, ctx context.Context, adapter platform.Adapter, backend string) (*Node, string) {
 	t.Helper()
 	n, err := New(ctx, adapter, t.TempDir(), "AnyUSB test", "", backend)
 	if err != nil {

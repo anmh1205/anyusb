@@ -6,6 +6,7 @@ package mock
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -35,6 +36,10 @@ type Adapter struct {
 	imports  map[int]*mockImport
 	nextPort int
 	lostOnce atomic.Bool
+
+	// soakDriver disables the idle-drain monitor for imports so a soak or
+	// bench test can drive the connection itself.
+	soakDriver bool
 }
 
 var _ platform.Adapter = (*Adapter)(nil)
@@ -77,7 +82,7 @@ func scenarioDevice(scenario string) (platform.Device, error) {
 		Product: "Development USB device", Incarnation: "mock-device-1", USBVersion: "2.00", Speed: "480",
 	}
 	switch scenario {
-	case "basic", "network-loss", "device-busy", "duplicate":
+	case "basic", "network-loss", "device-busy", "duplicate", "echo", "echo-storm":
 		device.Functions = []platform.USBFunction{
 			{Configuration: 1, Interface: 0, Class: "02", SubClass: "02", Driver: "mock-acm"},
 			{Configuration: 1, Interface: 1, Class: "0a", Driver: "mock-acm"},
@@ -100,7 +105,7 @@ func scenarioDevice(scenario string) (platform.Device, error) {
 		device.Product = "Development driver-missing fixture"
 		device.Functions = []platform.USBFunction{{Configuration: 1, Interface: 0, Class: "ff"}}
 	default:
-		return platform.Device{}, fmt.Errorf("%w: dev scenario must be basic, cdc-ncm, composite, driver-missing, device-busy, duplicate, or network-loss", platform.ErrInvalid)
+		return platform.Device{}, fmt.Errorf("%w: dev scenario must be basic, cdc-ncm, composite, driver-missing, device-busy, duplicate, network-loss, echo, or echo-storm", platform.ErrInvalid)
 	}
 	return platform.EnrichDevice(device), nil
 }
@@ -213,7 +218,9 @@ func (adapter *Adapter) Attach(ctx context.Context, host, busID string) (platfor
 	entry := &mockImport{value: imported, conn: conn, readyAt: time.Now().Add(1400 * time.Millisecond)}
 	adapter.imports[port] = entry
 	adapter.mu.Unlock()
-	go adapter.monitorImport(port, conn)
+	if !adapter.soakDriver {
+		go adapter.monitorImport(port, conn)
+	}
 	return entry.snapshot(), nil
 }
 
@@ -344,7 +351,60 @@ func (adapter *Adapter) handleBackend(conn net.Conn) {
 		}
 		return
 	}
-	_, _ = io.Copy(io.Discard, conn)
+	switch {
+	case adapter.scenario == "echo" || adapter.scenario == "echo-storm":
+		if adapter.scenario == "echo-storm" {
+			delay := echoStormDelay()
+			timer := time.NewTimer(delay)
+			defer timer.Stop()
+			done := make(chan struct{})
+			defer close(done)
+			go func() {
+				select {
+				case <-adapter.ctx.Done():
+				case <-timer.C:
+				case <-done:
+				}
+				_ = conn.SetDeadline(time.Now())
+			}()
+		}
+		echoLoop(conn, adapter.ctx)
+	default:
+		_, _ = io.Copy(io.Discard, conn)
+	}
+}
+
+// echoLoop copies everything it reads straight back so a soak driver can
+// measure round-trip latency through the full tunnel path. It keeps running
+// until either side fails; the context closes it with the agent.
+func echoLoop(conn net.Conn, ctx context.Context) {
+	buffer := make([]byte, 32<<10)
+	for {
+		read, readErr := conn.Read(buffer)
+		if read > 0 {
+			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			written, writeErr := conn.Write(buffer[:read])
+			_ = conn.SetWriteDeadline(time.Time{})
+			if writeErr != nil || written != read {
+				return
+			}
+		}
+		if readErr != nil {
+			return
+		}
+	}
+}
+
+// echoStormDelay picks the lifetime of one echo connection for the
+// echo-storm scenario: 20–90 seconds, so a soak run reattaches repeatedly
+// at an unpredictable cadence.
+func echoStormDelay() time.Duration {
+	var random [8]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return 45 * time.Second
+	}
+	span := uint64(70e9) + 1 // 20 s..90 s in nanoseconds
+	return 20*time.Second + time.Duration(binary.BigEndian.Uint64(random[:])%span)
 }
 
 func importRequest(busID string) [40]byte {
@@ -358,4 +418,30 @@ func importRequest(busID string) [40]byte {
 func validImportRequest(request [40]byte) bool {
 	return binary.BigEndian.Uint16(request[0:2]) == 0x0111 && binary.BigEndian.Uint16(request[2:4]) == 0x8003 &&
 		binary.BigEndian.Uint32(request[4:8]) == 0 && len(bytes.TrimRight(request[8:], "\x00")) > 0
+}
+
+// EnableSoakDriver tells the mock that imports on this adapter are driven by
+// a soak or bench test that reads and writes the connection itself, so the
+// default idle-drain monitor must stay off (it would steal every byte the
+// test expects to echo back). Mock-only switch; not hardware evidence.
+func (adapter *Adapter) EnableSoakDriver() {
+	adapter.mu.Lock()
+	defer adapter.mu.Unlock()
+	adapter.soakDriver = true
+}
+
+// ConnForSoak hands the live import connection of one busid to soak-style
+// drivers so they can measure the real tunnel path without fighting the
+// reconcile loop for a second tunnel slot. Mock-only helper; not hardware
+// evidence.
+func (adapter *Adapter) ConnForSoak(busID string) net.Conn {
+	adapter.mu.Lock()
+	defer adapter.mu.Unlock()
+	best, bestConn := -1, net.Conn(nil)
+	for port, entry := range adapter.imports {
+		if entry.value.RemoteBusID == busID && port > best {
+			best, bestConn = port, entry.conn
+		}
+	}
+	return bestConn
 }
