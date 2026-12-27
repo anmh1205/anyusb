@@ -1,0 +1,54 @@
+schema = "anylab.product/v1"
+
+[product]
+id = "anyusb"
+name = "AnyUSB"
+summary = "Share USB devices between computers over LAN or Tailscale with no account needed."
+description = "AnyUSB forwards whole USB devices between machines over a paired connection: COM/serial for PLC programming, debug probes, HID, storage and more. Install the app and the device just works; account and device management are optional."
+type = "tool"
+domain = "electronics"
+availability = "free"
+source = "open_source"
+lifecycle = "beta"
+integration = "standalone"
+# Android host is roadmap M5; declare it once it ships.
+platforms = ["windows", "linux"]
+distribution = ["download", "github"]
+repo = "https://github.com/anmh1205/anyusb"
+homepage = "https://anylab.vn/products/anyusb"
+
+# AnyUSB has not published its first release yet (drafts only), so stable is
+# not declared; nightly is the only channel that currently receives builds.
+[[channels]]
+name = "nightly"
+supported = true
+
+[[artifacts]]
+os = "windows"
+arch = "amd64"
+kind = "installer"
+
+[[artifacts]]
+os = "windows"
+arch = "amd64"
+kind = "archive"
+
+[[artifacts]]
+os = "windows"
+arch = "arm64"
+kind = "archive"
+
+[[artifacts]]
+os = "linux"
+arch = "amd64"
+kind = "installer"
+
+[[artifacts]]
+os = "linux"
+arch = "amd64"
+kind = "archive"
+
+[[artifacts]]
+os = "linux"
+arch = "arm64"
+kind = "archive"

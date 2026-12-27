@@ -1,0 +1,133 @@
+{
+  "schema": "anylab.vectors/v1",
+  "keyring": [
+    "keys/anylab-test-1.public.json"
+  ],
+  "reference_times": {
+    "default": "2026-12-27T00:00:00Z",
+    "grace_valid": "2027-01-20T00:00:00Z",
+    "grace_expired": "2027-02-20T00:00:00Z"
+  },
+  "cases": [
+    {
+      "id": "license-valid-perpetual",
+      "kind": "license",
+      "file": "licenses/valid-perpetual.json",
+      "at": "default",
+      "expect": "valid"
+    },
+    {
+      "id": "license-valid-subscription",
+      "kind": "license",
+      "file": "licenses/valid-subscription.json",
+      "at": "default",
+      "expect": "valid"
+    },
+    {
+      "id": "license-grace-valid",
+      "kind": "license",
+      "file": "licenses/grace-window.json",
+      "at": "grace_valid",
+      "expect": "valid"
+    },
+    {
+      "id": "license-grace-expired",
+      "kind": "license",
+      "file": "licenses/grace-window.json",
+      "at": "grace_expired",
+      "expect": "expired"
+    },
+    {
+      "id": "license-expired",
+      "kind": "license",
+      "file": "licenses/expired.json",
+      "at": "default",
+      "expect": "expired"
+    },
+    {
+      "id": "license-not-yet-valid",
+      "kind": "license",
+      "file": "licenses/not-yet-valid.json",
+      "at": "default",
+      "expect": "not_yet_valid"
+    },
+    {
+      "id": "license-tampered-signature",
+      "kind": "license",
+      "file": "licenses/tampered-signature.json",
+      "at": "default",
+      "expect": "bad_signature"
+    },
+    {
+      "id": "license-tampered-payload",
+      "kind": "license",
+      "file": "licenses/tampered-payload.json",
+      "at": "default",
+      "expect": "bad_signature"
+    },
+    {
+      "id": "license-unknown-key",
+      "kind": "license",
+      "file": "licenses/unknown-key.json",
+      "at": "default",
+      "expect": "unknown_key"
+    },
+    {
+      "id": "license-reordered-keys",
+      "kind": "license",
+      "file": "licenses/reordered-keys.json",
+      "at": "default",
+      "expect": "valid"
+    },
+    {
+      "id": "license-unicode",
+      "kind": "license",
+      "file": "licenses/unicode.json",
+      "at": "default",
+      "expect": "valid"
+    },
+    {
+      "id": "grant-valid",
+      "kind": "activation_grant",
+      "file": "activation-grants/valid.json",
+      "at": "default",
+      "expect": "valid",
+      "expected_nonce": "dGVzdC1ub25jZTEyMzQ1Ng",
+      "expected_fingerprint": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f9e8d7c6b5a4938271605f4e3d2c1b0"
+    },
+    {
+      "id": "grant-wrong-nonce",
+      "kind": "activation_grant",
+      "file": "activation-grants/wrong-nonce.json",
+      "at": "default",
+      "expect": "nonce_mismatch",
+      "expected_nonce": "b3RoZXItbm9uY2UxMjM0NTY",
+      "expected_fingerprint": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f9e8d7c6b5a4938271605f4e3d2c1b0"
+    },
+    {
+      "id": "grant-tampered",
+      "kind": "activation_grant",
+      "file": "activation-grants/tampered.json",
+      "at": "default",
+      "expect": "bad_signature",
+      "expected_nonce": "dGVzdC1ub25jZTEyMzQ1Ng",
+      "expected_fingerprint": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f9e8d7c6b5a4938271605f4e3d2c1b0"
+    },
+    {
+      "id": "release-valid",
+      "kind": "release_manifest",
+      "file": "release-manifests/valid.json",
+      "at": "default",
+      "expect": "valid",
+      "artifact_file": "release-manifests/artifact.bin"
+    },
+    {
+      "id": "release-tampered",
+      "kind": "release_manifest",
+      "file": "release-manifests/tampered.json",
+      "at": "default",
+      "expect": "bad_signature",
+      "artifact_file": "release-manifests/artifact.bin"
+    }
+  ]
+}

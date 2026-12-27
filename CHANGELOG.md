@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Opt-in AnyLab platform adapter (contract v1.0.0): the new `anylab`
+  command plus `internal/anylab/` (SDK vendored from the platform contract
+  with its shared test vectors) and the root `anylab.product.toml`
+  declaration. Offline license verification (Ed25519, canonical JSON),
+  RFC 8628 device login, activation by key, offline activation by grant
+  file, device listing, heartbeat, deactivation and the signed-manifest
+  update check — every flow is explicit, tokens live in the Windows
+  credential store only, and typing nothing leaves the free USB sharing
+  path untouched. Linux account flows wait for the OS credential store
+  integration; the adapter is inert there. The Windows credential store maps
+  a missing credential to `ErrNotFound` (using the Win32 call error instead
+  of `GetLastError`), so activation, license, heartbeat and deactivation work
+  on a fresh machine; `update --check` reports the real build version; device
+  login uses the server's default `anylab-cli` client id;
+  `anylab.product.toml` declares only the shipped Windows/Linux platforms;
+  `scripts/build.ps1` builds `cmd/anylab` too.
+
 - Usage metrics for the dashboard: the agent now accumulates real usage
   counters from its own event stream — device attach/reattach/disconnect
   counts per local day, how long each device stayed attached, and

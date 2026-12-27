@@ -1,0 +1,31 @@
+schema = "anylab.product/v1"
+
+[product]
+id = "unlab"
+name = "UnLab"
+summary = "Design, build, co-simulate, observe, debug and test systems."
+description = "UnLab is AnyLab's platform for developing, simulating and testing systems."
+type = "software"
+domain = "software"
+availability = "free"
+source = "open_source"
+lifecycle = "beta"
+integration = "standalone"
+platforms = ["windows", "linux", "macos"]
+distribution = ["download", "github"]
+related = ["unbrick", "uncourse"]
+repo = "https://github.com/anylabvn/unlab"
+
+[[channels]]
+name = "nightly"
+supported = true
+
+[[artifacts]]
+os = "windows"
+arch = "amd64"
+kind = "installer"
+
+[[artifacts]]
+os = "linux"
+arch = "amd64"
+kind = "archive"

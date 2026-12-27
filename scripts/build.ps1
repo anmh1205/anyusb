@@ -25,6 +25,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Agent build failed for $target" }
         & $Go build -trimpath -ldflags $ldflags -o (Join-Path $destination "anyusb$extension") ./cli
         if ($LASTEXITCODE -ne 0) { throw "CLI build failed for $target" }
+        & $Go build -trimpath -ldflags $ldflags -o (Join-Path $destination "anylab$extension") ./cmd/anylab
+        if ($LASTEXITCODE -ne 0) { throw "AnyLab adapter build failed for $target" }
     }
 } finally {
     $env:GOOS = $previousOS

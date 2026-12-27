@@ -1,0 +1,6 @@
+{
+  "key_id": "anylab-test-1",
+  "alg": "Ed25519",
+  "public_key": "UTbvnThUNsxrrsuVDxSpU9EonbbkiZnP/lP5tUpADZ8=",
+  "note": "Test key for contract vectors only. Private key never committed. Not valid in production."
+}

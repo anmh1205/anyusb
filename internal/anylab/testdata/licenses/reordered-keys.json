@@ -1,0 +1,35 @@
+{
+  "schema": "anylab.license/v1",
+  "signature": "Vjtdu2OWjyuqQFfCxgMDkEAIZlnEQIK1N0A/2LNyivGiwxOYlel5Pkw7RXEbSlrJXA5P91Qi22mBsE23jXs4DA==",
+  "license": {
+    "signing": {
+      "key_id": "anylab-test-1",
+      "alg": "Ed25519"
+    },
+    "options": {
+      "offline_activation": true
+    },
+    "entitlements": [
+      {
+        "code": "unlab.sim.nodes",
+        "limit": 64
+      },
+      {
+        "code": "unlab.sim.engines",
+        "limit": null
+      }
+    ],
+    "seat_limit": 3,
+    "grace_days": 0,
+    "expires_at": null,
+    "not_before": null,
+    "issued_at": "2026-12-01T00:00:00Z",
+    "subject": {
+      "id": "user_01JRXK8M9Q2WB6N4G1Y3Z5A7CE",
+      "type": "account"
+    },
+    "plan": "pro",
+    "product": "unlab",
+    "id": "lic_01JRXK8M9Q2WB6N4G1Y3Z5A7CD"
+  }
+}
