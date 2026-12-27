@@ -73,7 +73,7 @@ func nativeRun(development bool, run func(context.Context) error) error {
 		return err
 	}
 	if service {
-		return svc.Run("anyusbd", serviceHandler{run: run})
+		return runService(run)
 	}
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		return fmt.Errorf("run anyusbd from an elevated PowerShell or install the Windows service")
@@ -81,6 +81,16 @@ func nativeRun(development bool, run func(context.Context) error) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	return run(ctx)
+}
+
+func runService(run func(context.Context) error) error {
+	closer, err := openServiceLog(filepath.Join(os.Getenv("ProgramData"), "AnyUSB", "logs"))
+	if err != nil {
+		log.Printf("service log file unavailable: %v", err)
+	} else {
+		defer closer.Close()
+	}
+	return svc.Run("anyusbd", serviceHandler{run: run})
 }
 
 type serviceHandler struct{ run func(context.Context) error }
