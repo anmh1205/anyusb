@@ -789,8 +789,12 @@ async function fetchMetrics() {
   } else {
     days.textContent = "Chưa có lượt gắn nào được ghi.";
   }
+  const deviceLabel = id => {
+    const known = state.devices.find(d => d.id === id) || state.shares.find(d => d.id === id);
+    return known?.name || peerName(id);
+  };
   const deviceRows = (summary.hot_devices || []).map(d =>
-    "<li>" + peerName(d.device) + " — " + (d.attach + d.reattach) + " lượt gắn, tổng "
+    "<li>" + deviceLabel(d.device) + " — " + (d.attach + d.reattach) + " lượt gắn, tổng "
       + Math.round(d.attached_seconds / 60) + " phút gắn</li>").join("");
   devices.innerHTML = deviceRows ? "<p class=\"meta\">Thiết bị hoạt động nhiều nhất:</p><ul>" + deviceRows + "</ul>" : "";
   const peerRows = (summary.peers || []).map(p =>
