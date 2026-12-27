@@ -215,6 +215,20 @@ func (n *Node) tapEnabled(device string) bool {
 	return n.config.Taps[device]
 }
 
+// tapWatched reports whether anyone is currently watching the device's tap
+// stream; the relay skips decoding entirely while nobody listens.
+func (n *Node) tapWatched(device string) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	hub := n.tapHubs[device]
+	if hub == nil {
+		return false
+	}
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	return len(hub.watchers) > 0
+}
+
 // tapHubFor returns the live hub for a device, creating it on demand.
 func (n *Node) tapHubFor(device string) *tapHub {
 	n.mu.Lock()

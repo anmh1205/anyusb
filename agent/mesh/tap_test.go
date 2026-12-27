@@ -74,6 +74,25 @@ func TestTapDecoderRejectsAbsurdPayloadLength(t *testing.T) {
 	}
 }
 
+func TestTapWatchedGatesDecoding(t *testing.T) {
+	node := &Node{}
+	if node.tapWatched("device") {
+		t.Fatal("no hub must report unwatched")
+	}
+	hub := node.tapHubFor("device")
+	if node.tapWatched("device") {
+		t.Fatal("a hub with no watcher must report unwatched")
+	}
+	watcher := hub.add()
+	if !node.tapWatched("device") {
+		t.Fatal("an attached watcher must report watched")
+	}
+	hub.remove(watcher)
+	if node.tapWatched("device") {
+		t.Fatal("a removed watcher must report unwatched")
+	}
+}
+
 func TestTapHubDropsSlowWatcher(t *testing.T) {
 	hub := &tapHub{watchers: make(map[chan TapFrame]struct{})}
 	slow := hub.add()
