@@ -25,12 +25,15 @@ type Adapter struct {
 	// Windows reports a device's ACPI location path through
 	// DEVPKEY_Device_LocationPaths, and that read can transiently return
 	// nothing while the PnP service is busy (for example right after a
-	// device is disabled and re-enabled). The stable device ID is derived
-	// from the location path, so an empty read must not mint a second
-	// identity for the same physical port. The adapter therefore remembers
-	// the last reported location per Windows instance ID.
+	// device is disabled and re-enabled, or at the first read after boot).
+	// The stable device ID is derived from the location path, so an empty
+	// read must not mint a second identity for the same physical port. The
+	// adapter therefore remembers the last reported location per Windows
+	// instance ID and persists it, so the identity also survives agent
+	// restarts with a failed first read.
 	mu        sync.Mutex
 	locations map[string]string
+	cachePath string
 }
 
 var _ platform.Adapter = (*Adapter)(nil)
@@ -40,11 +43,14 @@ var importedID = regexp.MustCompile(`(?i)\(([0-9a-f]{4}):([0-9a-f]{4})\)$`)
 var usbClassID = regexp.MustCompile(`(?i)^USB\\Class_([0-9a-f]{2})(?:&SubClass_([0-9a-f]{2})(?:&Prot_([0-9a-f]{2}))?)?$`)
 var usbInterfaceID = regexp.MustCompile(`(?i)&MI_([0-9a-f]{2})\\`)
 
-func New(host, client string) (*Adapter, error) {
+func New(host, client, cachePath string) (*Adapter, error) {
 	for _, path := range []string{host, client} {
 		if path != "" && !filepath.IsAbs(path) {
 			return nil, fmt.Errorf("USB/IP executable overrides must be absolute")
 		}
+	}
+	if cachePath != "" && !filepath.IsAbs(cachePath) {
+		return nil, fmt.Errorf("the USB/IP location cache path must be absolute")
 	}
 	key, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Cryptography`, registry.QUERY_VALUE|registry.WOW64_64KEY)
 	if err != nil {
@@ -55,10 +61,22 @@ func New(host, client string) (*Adapter, error) {
 	if err != nil || id == "" {
 		return nil, fmt.Errorf("Windows MachineGuid unavailable")
 	}
+	locations := make(map[string]string)
+	if cachePath != "" {
+		locations = loadLocations(cachePath)
+	}
 	return &Adapter{
 		host: resolve(host, "usbipd.exe", "usbipd-win"), client: resolve(client, "usbip.exe", "USBip"), identity: id,
-		locations: make(map[string]string),
+		locations: locations, cachePath: cachePath,
 	}, nil
+}
+
+func loadLocations(path string) map[string]string {
+	locations := make(map[string]string)
+	if data, err := os.ReadFile(path); err == nil {
+		_ = json.Unmarshal(data, &locations)
+	}
+	return locations
 }
 
 func resolve(override, file, directory string) string {
@@ -309,6 +327,25 @@ func (a *Adapter) inventory(ctx context.Context) ([]platform.Device, map[string]
 	return devices, byBus, ports, nil
 }
 
+// saveLocationsLocked persists the per-instance location cache so the
+// stable identity survives agent restarts whose first PnP read fails.
+// Writes are rare (a new path arrives at most once per boot per device),
+// so a plain temp-and-rename write is enough.
+func (a *Adapter) saveLocationsLocked() {
+	if a.cachePath == "" {
+		return
+	}
+	data, err := json.Marshal(a.locations)
+	if err != nil {
+		return
+	}
+	temp := a.cachePath + ".tmp"
+	if err := os.WriteFile(temp, data, 0o600); err != nil {
+		return
+	}
+	_ = os.Rename(temp, a.cachePath)
+}
+
 // mergeLocations builds the location lookup for one inventory pass and keeps
 // the stable identity across transient empty DEVPKEY_Device_LocationPaths
 // reads: paths that arrive refresh the per-instance cache, and instances
@@ -327,8 +364,9 @@ func (a *Adapter) mergeLocations(ports []pnpDevice, state []deviceState) (map[st
 	defer a.mu.Unlock()
 	for _, item := range ports {
 		upper := strings.ToUpper(item.InstanceID)
-		if location, ok := locations[upper]; ok {
+		if location, ok := locations[upper]; ok && a.locations[upper] != location {
 			a.locations[upper] = location
+			a.saveLocationsLocked()
 		}
 	}
 	for _, item := range state {

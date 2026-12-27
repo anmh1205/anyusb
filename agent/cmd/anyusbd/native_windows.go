@@ -21,7 +21,9 @@ import (
 
 func defaultSocket() string                               { return core.DefaultPipe }
 func defaultData() string                                 { return filepath.Join(os.Getenv("ProgramData"), "AnyUSB", "state") }
-func nativeAdapter(opt options) (platform.Adapter, error) { return backend.New(opt.usbipd, opt.usbip) }
+func nativeAdapter(opt options) (platform.Adapter, error) {
+	return backend.New(opt.usbipd, opt.usbip, filepath.Join(opt.data, "usbip-locations.json"))
+}
 
 func listenLocal(path string, development bool) (net.Listener, io.Closer, error) {
 	security := "D:P(A;;GA;;;SY)(A;;GA;;;BA)"

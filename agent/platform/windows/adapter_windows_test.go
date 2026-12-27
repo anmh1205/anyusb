@@ -254,3 +254,19 @@ func TestAdapterLocationCacheKeepsOneIdentityAcrossEmptyReads(t *testing.T) {
 		t.Fatalf("fresh path did not replace the cached one: %v", third)
 	}
 }
+
+func TestAdapterLocationCachePersistsAcrossRestarts(t *testing.T) {
+	cache := filepath.Join(t.TempDir(), "usbip-locations.json")
+	instance := `USB\VID_048D&PID_5702\5&30741CDD&0&5`
+	shared := []deviceState{{BusID: "1-5", InstanceID: instance}}
+	located := []pnpDevice{{InstanceID: instance, Location: `ACPI(_SB_)#ACPI(PC00)#ACPI(XHCI)#ACPI(RHUB)#ACPI(HS05)`}}
+
+	first := &Adapter{locations: map[string]string{}, cachePath: cache}
+	first.mergeLocations(located, shared)
+
+	second := &Adapter{locations: loadLocations(cache), cachePath: cache}
+	empty, _ := second.mergeLocations([]pnpDevice{}, shared)
+	if empty[strings.ToUpper(instance)] != located[0].Location {
+		t.Fatalf("restarted adapter lost the persisted identity: %v", empty)
+	}
+}

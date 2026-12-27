@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The Windows stable device ID now survives agent restarts with a failed
+  first PnP read: the per-instance location cache persists to the agent
+  state directory (`usbip-locations.json`) and reloads at startup. Observed
+  live twice: right after a service start the location read returned empty
+  and the device briefly carried a second identity.
+
 - Moved the managed `usbip` lease grant off the host lock: the agent now
   validates against the reconcile loop's one-second inventory cache and lets
   the reconcile perform the export, so a lease request can no longer sit
