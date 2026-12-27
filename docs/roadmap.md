@@ -104,6 +104,22 @@ tiếp. Cần **hai máy Windows thật** (hoặc Windows host ↔ Linux client)
   APIPA Tailscale → `sc query anyusbd`), script host/client cho adapter
   USB-serial sẵn sàng chạy khi cắm thiết bị.
 
+Nghiên cứu xong, quyết định KHÔNG làm bây giờ:
+
+- **Relay 3 máy (A chia sẻ cho B qua C)**: đã khảo sát các giải pháp chuẩn
+  (usbipd-win dùng SSH -R; relay chỉ thấy ciphertext kiểu ws_usb_linux;
+  hub-and-spoke). Kết luận: **ghi roadmap, chưa xây** — (1) bài toán kết nối
+  A↔B đã có lớp phủ chuẩn: Tailscale là overlay chính của sản phẩm (doctor
+  check adapter, discovery dùng nó) và SSH -R là phương án tay của cộng đồng
+  usbip khi không có Tailscale; (2) relay thật cần introducer trong luồng pair
+  (mã mời kèm "đi qua C"), forwarding L4 giữ nguyên mTLS đầu-cuối-đầu, một
+  role máy thứ ba + tài liệu + test ma trận — feature nhiều PR cho một
+  trường hợp lớp overlay đã phủ; (3) chờ bằng chứng thực địa M2/M3: nếu có
+  người dùng không có LAN chung lẫn Tailscale mới tính. Thiết kế phác khi
+  cần làm: C chạy role "junction" — pair cả với A lẫn B, advertise endpoint
+  A cho B qua pair channel, forward stream TCP/TLS không giải mã (identity
+  E2E giữ nguyên), giới hạn bandwidth + timeout.
+
 Còn chờ (không thể tự làm thêm):
 
 - **M2 thật**: chủ bấm UAC combo trên SERVER (script nằm sẵn `C:/anmh1205/
