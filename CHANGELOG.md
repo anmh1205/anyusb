@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The web UI also translates HTTP status fallbacks ("Gateway Timeout",
+  "Service Unavailable", "Bad Gateway", "Forbidden", "Unauthorized",
+  "Not Found") into Vietnamese sentences instead of raw English statuses.
+
 - `anyusb doctor` on Windows now checks the Tailscale tunnel adapter's
   address: it warns when the adapter exists but only holds an
   autoconfiguration (169.254.x.x) address, which is the real failure seen on

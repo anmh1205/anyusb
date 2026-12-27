@@ -55,6 +55,10 @@ const viErrorPatterns = [
   [/multiple peers match|multiple devices match/i, "Có nhiều thiết bị hoặc máy trùng tên; chọn lại mục cụ thể."],
   [/must use a loopback address/i, "Cấu hình sai: địa chỉ backend USB/IP phải là loopback."],
   [/job history is full/i, "Hàng đợi tác vụ đã đầy; thử lại sau ít phút."],
+  [/gateway timeout|service unavailable|bad gateway|too many requests|internal server error/i,
+    "Dịch vụ hoặc đường tới máy kia đang quá tải; đợi vài giây rồi thử lại."],
+  [/forbidden|unauthorized/i, "Không đủ quyền cho tác vụ này; hãy mở lại AnyUSB với quyền phù hợp."],
+  [/not found/i, "Không tìm thấy mục yêu cầu; bấm Làm mới rồi thử lại."],
 ];
 
 function viError(text) {
