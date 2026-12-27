@@ -452,6 +452,18 @@ function renderLocal(error) {
         status("notice", shared ? "Đã dừng chia sẻ " + label(device) : "Đã cho phép máy khác dùng " + label(device));
         await poll();
       }, { primary: !shared, disabled: busy || (!shared && blocked) })];
+      if (shared) {
+        actions.push(button(shared.tap ? "Tắt giám sát COM" : "Cho phép giám sát COM", async () => {
+          await api(mesh + "/tap/" + enc(device.id), "PUT", { enabled: !shared.tap });
+          status("notice", shared.tap
+            ? "Đã tắt giám sát COM cho " + label(device)
+            : "Đã cho phép máy đã ghép cặp giám sát dữ liệu COM của " + label(device));
+          await poll();
+        }));
+      }
+      if (shared?.tap) {
+        notes.push(el("p", "Dữ liệu COM của thiết bị này đang có thể bị máy đã ghép cặp giám sát.", "meta"));
+      }
       if (busy) {
         actions.push(button("Buộc nhả", async () => {
           if (!window.confirm("Buộc máy " + holder + " nhả thiết bị và chặn máy đó giành lại trong 60 giây?")) return;
@@ -613,6 +625,9 @@ async function refreshRemote() {
     }, { primary: !current, disabled: !current && (!device.present || busy || device.lease_mode === "esp" || device.share_policy === "block") });
 
     const actions = [connect];
+    if (device.tap && current?.state === "attached") {
+      actions.push(button("Xem stream COM", () => openTapViewer(selected, device.id, label(device))));
+    }
     if (current?.state === "blocked" && current.last_failure?.code === "risk_required" && device.present && !busy) {
       actions.unshift(button("Xác nhận và kết nối", async () => {
         if (!window.confirm(riskText(device) || "Thiết bị này cần xác nhận rủi ro.")) return;
@@ -753,6 +768,42 @@ $("remote-doctor-refresh").onclick = action(async () => {
   const checks = await api(peerPath(state.peer) + "/doctor");
   renderRemoteChecks(checks);
 });
+
+let tapSocket = null;
+function openTapViewer(peer, device, deviceLabel) {
+  const viewer = $("tap-viewer");
+  const log = $("tap-log");
+  viewer.hidden = false;
+  viewer.open = true;
+  $("tap-title").textContent = "Giám sát COM — " + (deviceLabel || device);
+  log.textContent = "";
+  if (tapSocket) tapSocket.close();
+  const path = peer
+    ? mesh + "/peers/" + enc(peer) + "/tap/" + enc(device)
+    : mesh + "/tap/" + enc(device) + "/stream";
+  const scheme = location.protocol === "https:" ? "wss://" : "ws://";
+  tapSocket = new WebSocket(scheme + location.host + path + "?token=" + encodeURIComponent(token));
+  tapSocket.onmessage = event => {
+    try {
+      const frame = JSON.parse(event.data);
+      const line = (frame.at || "").slice(11, 19) + " " + String(frame.direction || "").toUpperCase() + " "
+        + (frame.note || "tap") + " " + (frame.bytes ? frame.bytes.length + " B" : "0 B");
+      log.textContent += line + "\n";
+    } catch {
+      log.textContent += event.data + "\n";
+    }
+    log.scrollTop = log.scrollHeight;
+  };
+  tapSocket.onclose = () => {
+    log.textContent += "— stream đóng (tunnel kết thúc hoặc giám sát đã tắt) —\n";
+    log.scrollTop = log.scrollHeight;
+  };
+}
+$("tap-close").onclick = () => {
+  if (tapSocket) tapSocket.close();
+  tapSocket = null;
+  $("tap-viewer").open = false;
+};
 
 $("remote-log-refresh").onclick = action(async () => {
   if (!state.peer) return;

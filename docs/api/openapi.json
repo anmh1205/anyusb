@@ -613,6 +613,47 @@
         ]
       }
     },
+    "/v1/tap/{device}": {
+      "get": {
+        "summary": "Watch a device's managed-tunnel serial stream (opt-in; the device owner must enable it)",
+        "operationId": "get_v1_tap_device",
+        "parameters": [
+          {
+            "name": "device",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Upgraded to WebSocket; TapFrame messages follow"
+          },
+          "403": {
+            "description": "The device owner has not enabled the tap for this device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request, trust, lease, or backend error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/doctor": {
       "get": {
         "summary": "Doctor verdict of this agent (peer channel, paired peers only)",
@@ -1036,6 +1077,46 @@
           },
           "detail": {
             "type": "string"
+          }
+        }
+      },
+      "TapFrame": {
+        "type": "object",
+        "required": [
+          "at",
+          "direction",
+          "bytes"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "out",
+              "in"
+            ],
+            "description": "out = bytes written toward the device, in = bytes coming from the device"
+          },
+          "endpoint": {
+            "type": "integer",
+            "description": "USB endpoint number when the chunk parsed as a USB/IP URB"
+          },
+          "note": {
+            "type": "string",
+            "enum": [
+              "urb-submit",
+              "urb-return",
+              "raw"
+            ],
+            "description": "urb-* for parsed USB/IP traffic, raw otherwise"
+          },
+          "bytes": {
+            "type": "string",
+            "format": "byte",
+            "description": "The observed payload bytes (base64 in JSON)"
           }
         }
       },

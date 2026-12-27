@@ -30,20 +30,29 @@ Luồng ủy quyền: UI/CLI → agent cục bộ (Bearer cục bộ) → agent 
 forward qua mesh TLS đến agent máy kia (identity pair) → máy kia chỉ trả
 lời nếu đã pair. Không mở thêm cổng, không thêm credential.
 
-## Giai đoạn 2 — remote serial tap (quyết định: để sau)
+## Giai đoạn 2 — remote serial tap (đã làm)
 
-`anyusb monitor` hiện đọc trực tiếp cổng COM trên máy đang gắn thiết bị.
-Tình huống còn thiếu: **máy host (cắm cable) muốn nhìn dữ liệu đang chảy
-cho máy client đã attach** — ví dụ kỹ sư PLC trên DESKTOP attach adapter
-của SERVER, người ngồi SERVER muốn xem traffic.
+`anyusb monitor` đọc trực tiếp cổng COM trên máy đang gắn thiết bị. Tình
+huống giai đoạn 2: **máy host (cắm cable) muốn nhìn dữ liệu đang chảy cho
+máy client đã attach** — ví dụ kỹ sư PLC trên DESKTOP attach adapter của
+SERVER, người ngồi SERVER muốn xem traffic. Đã ship đúng như khuyến nghị:
 
-Khuyến nghị khi làm (chưa làm trong bản này):
-
-- Tap tại tầng **managed tunnel** (agent/core/tunnel.go — stream USB/IP do
-  mình giữ), giải mã URB tới/đi của endpoint serial, không đụng driver.
-- Phát stream qua kênh peer đã có (SSE/upgrade trên 47443), opt-in per
-  connection, tự tắt khi connection đóng.
-- Nội dung nhạy: log dữ liệu người dùng — bật/tắt bằng cấu hình, mặc định
-  TẮT; ghi nhãn rõ trong UI "dữ liệu COM đang bị giám sát".
-- Ưu tiên làm sau khi M2 có bằng chứng phần cứng thật (độ ổn định COM trước,
-  monitor sau) — đúng thứ tự giá trị của roadmap.
+- Tap tại tầng **managed tunnel** (`agent/mesh/tunnel.go`, relay phía host
+  — stream USB/IP do mình giữ), không đụng driver. Decoder nhận dạng header
+  URB submit/return của usbip và trích payload endpoint; dữ liệu không
+  khớp framing (mock nói raw) thì stream thô có nhãn `raw`.
+- Stream qua kênh pair TLS sẵn có: peer plane `GET /v1/tap/{device}`
+  (websocket 47443), local API có `GET /v1/mesh/tap/{device}/stream` để xem
+  tunnel máy mình và `GET /v1/mesh/peers/{peer}/tap/{device}` để xem máy kia.
+- **Opt-in per device, mặc định TẮT**, lưu config của máy cắm thiết bị
+  (`PUT /v1/mesh/tap/{device}`); tắt là mọi watcher bị gắn khỏi stream ngay.
+  Stream chỉ sống khi có watcher và tunnel đang chạy; không watcher = không
+  chụp gì.
+- Nhãn nhạy cảm trong UI: hàng thiết bị máy cắm hiện cảnh báo khi tap bật;
+  nút "Xem stream COM" ở view peer chỉ hiện khi máy cắm đã bật.
+- CLI: `anyusb tap <PEER> <DEVICE>` (xem máy kia), `anyusb tap --device
+  <DEVICE>` (xem tunnel máy mình), `--json` cho agent.
+- Giới hạn đã kiểm chứng: e2e 2 instance mock (A share echo, B remote-tap
+  đọc được frame out/in đúng byte burst; tắt tap là stream đứt; chưa bật =
+  403) — **mock, không phải bằng chứng phần cứng**. Decoder URB theo layout
+  usbip, chờ M2 verify trên silicon thật.

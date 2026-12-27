@@ -48,6 +48,11 @@ anyusb remote health <PEER>              # doctor của máy kia
 anyusb remote log <PEER> --lines 50      # 50 dòng cuối log dịch vụ máy kia
 anyusb remote list <PEER>                # = anyusb list --peer <PEER>
 
+# 7) Xem dữ liệu COM chảy qua tunnel (tap — máy cắm thiết bị phải bật trước
+#    bằng nút "Cho phép giám sát COM" trong UI; mặc định TẮT):
+anyusb tap <PEER> <DEVICE_ID>            # xem tunnel máy kia
+anyusb tap --device <DEVICE_ID>          # xem tunnel máy mình
+
 # Ngắt: anyusb disconnect --connection <ID>  rồi  anyusb unshare --managed <DEVICE_ID>
 ```
 

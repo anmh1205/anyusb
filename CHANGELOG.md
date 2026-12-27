@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Remote serial tap (the remote monitor's phase 2): the machine that owns
+  the device can opt in per shared device — off by default, persisted — to
+  let a paired machine watch the byte stream of its managed tunnel. The
+  host-side relay decoder extracts USB/IP URB endpoint payloads and falls
+  back to direction-tagged raw chunks for traffic that is not USB/IP. The
+  stream rides the existing pair TLS channel (`GET /v1/tap/{device}` on the
+  peer plane, `GET /v1/mesh/tap/{device}/stream` locally, forwarded for
+  peers), a watcher that falls behind is dropped rather than slowing the
+  relay, and turning the opt-in off detaches every watcher at once. CLI
+  `anyusb tap PEER DEVICE | tap --device DEVICE`, UI toggle plus a "Xem
+  stream COM" viewer with the monitored-data label. Mock e2e: paired
+  instances exchange burst frames both directions, 403 while disabled,
+  stream dies with the opt-in — mock evidence, URB layout pending M2
+  hardware verification.
 - CLI doctor tables (both `anyusb doctor` and `anyusb remote health`) label a
   failed mandatory check FAIL instead of the meaningless CHECK; the two
   tables now share one status renderer. The console-only log-tail error is

@@ -115,7 +115,7 @@ func TestRelayPublishesProgressBeforeDisconnect(t *testing.T) {
 	go func() {
 		result <- relayWithProgress(ctx, leftBridge, rightBridge, func(direction string, count uint64, _ time.Time) {
 			progress <- relayPumpResult{direction: direction, bytes: count}
-		})
+		}, nil)
 	}()
 
 	written := make(chan error, 1)

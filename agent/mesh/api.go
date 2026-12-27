@@ -119,9 +119,23 @@ func (n *Node) LocalHandler() http.Handler {
 		}
 		return n.probeConnection(r.Context(), r.PathValue("id"), input.Profile)
 	}))
+	mux.HandleFunc("GET /v1/mesh/tap", output(func(*http.Request) (map[string]bool, error) { return n.tapStatus(), nil }))
+	mux.HandleFunc("PUT /v1/mesh/tap/{device}", empty(func(r *http.Request) error {
+		var input struct {
+			Enabled bool `json:"enabled"`
+		}
+		if err := inputJSON(r, &input); err != nil {
+			return err
+		}
+		return n.setTapEnabled(r.Context(), r.PathValue("device"), input.Enabled)
+	}))
+	mux.HandleFunc("GET /v1/mesh/tap/{device}/stream", func(w http.ResponseWriter, r *http.Request) {
+		n.serveTap(w, r, r.PathValue("device"))
+	})
 	mux.HandleFunc("GET /v1/mesh/peers/{peer}/devices", n.forward(false, func(*http.Request) string { return "/v1/shared" }))
 	mux.HandleFunc("GET /v1/mesh/peers/{peer}/doctor", n.forward(false, func(*http.Request) string { return "/v1/doctor" }))
 	mux.HandleFunc("GET /v1/mesh/peers/{peer}/log-tail", n.forward(false, func(*http.Request) string { return "/v1/log-tail" }))
+	mux.HandleFunc("GET /v1/mesh/peers/{peer}/tap/{device}", n.forward(true, func(r *http.Request) string { return "/v1/tap/" + url.PathEscape(r.PathValue("device")) }))
 	mux.HandleFunc("GET /v1/mesh/peers/{peer}/events", n.forward(true, func(*http.Request) string { return "/v1/events" }))
 	mux.HandleFunc("POST /v1/mesh/peers/{peer}/esp/{device}/jobs", n.forward(false, func(r *http.Request) string { return "/v1/esp/" + url.PathEscape(r.PathValue("device")) + "/jobs" }))
 	mux.HandleFunc("GET /v1/mesh/peers/{peer}/esp/{device}/monitor", n.forward(true, func(r *http.Request) string { return "/v1/esp/" + url.PathEscape(r.PathValue("device")) + "/monitor" }))
@@ -193,6 +207,9 @@ func (n *Node) PeerHandler() http.Handler {
 	peer.HandleFunc("GET /v1/shared", output(func(r *http.Request) ([]SharedDevice, error) { return n.shared(r.Context()) }))
 	peer.HandleFunc("GET /v1/events", func(w http.ResponseWriter, r *http.Request) { n.serveEvents(w, r) })
 	peer.HandleFunc("GET /v1/doctor", output(func(r *http.Request) ([]platform.Check, error) { return n.doctorForPeer(r.Context()) }))
+	peer.HandleFunc("GET /v1/tap/{device}", func(w http.ResponseWriter, r *http.Request) {
+		n.serveTap(w, r, r.PathValue("device"))
+	})
 	peer.HandleFunc("GET /v1/log-tail", output(func(r *http.Request) (LogTail, error) { return n.logTailForPeer(r.Context()) }))
 	peer.HandleFunc("POST /v1/leases", output(func(r *http.Request) (Lease, error) {
 		var input struct {
@@ -537,6 +554,48 @@ func (n *Node) serveLogs(w http.ResponseWriter, r *http.Request) {
 		case <-update:
 		}
 	}
+}
+
+// serveTap streams one device's tunnel tap frames as a websocket. The
+// device owner must have enabled the tap for this device; a watcher that
+// falls behind is dropped rather than slowing the relay.
+func (n *Node) serveTap(w http.ResponseWriter, r *http.Request, device string) {
+	if !n.tapEnabled(device) {
+		problem(w, failure(http.StatusForbidden,
+			"Chưa bật giám sát dữ liệu COM cho thiết bị này trên máy có cắm thiết bị."))
+		return
+	}
+	ws, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer ws.CloseNow()
+	ctx := ws.CloseRead(r.Context())
+	frames, cancel := n.tapSubscribe(device)
+	defer cancel()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case frame, ok := <-frames:
+			if !ok || writeSocket(ctx, ws, frame) != nil {
+				return
+			}
+		}
+	}
+}
+
+// tapStatus reports which shared devices currently allow the tap.
+func (n *Node) tapStatus() map[string]bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	status := make(map[string]bool, len(n.config.Taps))
+	for device, enabled := range n.config.Taps {
+		if enabled {
+			status[device] = true
+		}
+	}
+	return status
 }
 
 func writeSocket(ctx context.Context, ws *websocket.Conn, value any) error {
