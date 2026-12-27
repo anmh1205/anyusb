@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Roadmap gains a dated progress block (2026-12-27): what merged and holds
+  real evidence (identity persistence across three service restarts, the
+  Vietnamese UI error pipeline, the update flow, the release script, the
+  service health loop, the two-machine troubleshooting runbook) and what is
+  genuinely blocked (owner UAC for the SERVER combo install, the physical
+  USB-serial adapter, bare-metal Ubuntu for M3, publishing the first
+  release, installer signing).
+
 - New field-lessons catalog (`docs/anti-patterns.md`): every real trap hit
   while bringing the product up on two machines — stale dist deploys, a
   preinstalled usbipd masking a missing service, the Tailscale APIPA state,
