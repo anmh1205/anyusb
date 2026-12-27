@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -232,7 +233,7 @@ func TestCheckUpdateVerifiesManifestAndCompares(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.Contains(r.URL.RawQuery, "os=windows") || !strings.Contains(r.URL.RawQuery, "arch=amd64") {
+		if !strings.Contains(r.URL.RawQuery, "os=") || !strings.Contains(r.URL.RawQuery, "arch=") {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
@@ -247,14 +248,20 @@ func TestCheckUpdateVerifiesManifestAndCompares(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !check.Available {
-		t.Fatalf("0.4.0 -> %s must be an update", check.LatestVer)
-	}
 	if check.Manifest == nil || check.Manifest.Version != "0.5.0" {
-		t.Fatalf("manifest version = %v", check.Manifest)
+		t.Fatalf("manifest = %v", check.Manifest)
 	}
-	if check.Artifact == nil {
-		t.Fatal("the windows/amd64 artifact was not selected")
+	// The manifest only ships a windows/amd64 artifact: on that platform an
+	// update must be offered, on any other the client cannot act on it.
+	if runtime.GOOS == "windows" && runtime.GOARCH == "amd64" {
+		if !check.Available {
+			t.Fatalf("0.4.0 -> %s must be an update", check.LatestVer)
+		}
+		if check.Artifact == nil {
+			t.Fatal("the windows/amd64 artifact was not selected")
+		}
+	} else if check.Available || check.Artifact != nil {
+		t.Fatalf("a platform without a matching artifact must not be offered an update: %+v", check)
 	}
 	current, err := CheckUpdate(ctx, server.Client(), server.URL, ring, "unlab", "stable", "0.5.0")
 	if err != nil {
