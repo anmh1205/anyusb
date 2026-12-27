@@ -83,6 +83,14 @@ func (s *windowsSerial) Read(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
+	// Holding the lock across ReadFile keeps Close from closing the handle
+	// under an in-flight read: MSDN makes that undefined behavior. Reads are
+	// bounded by the read timeout, so Close waits at most that long.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return 0, fmt.Errorf("serial port is closed")
+	}
 	var count uint32
 	if err := windows.ReadFile(s.handle, p, &count, nil); err != nil {
 		return 0, err
@@ -91,6 +99,13 @@ func (s *windowsSerial) Read(p []byte) (int, error) {
 }
 
 func (s *windowsSerial) Write(p []byte) (int, error) {
+	// Same lock discipline as Read: Close must not close a handle that
+	// WriteFile is still using.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return 0, fmt.Errorf("serial port is closed")
+	}
 	written := 0
 	for written < len(p) {
 		var count uint32
