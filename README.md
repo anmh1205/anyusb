@@ -10,6 +10,8 @@ uses the operating system's USB/IP driver to attach a remote device locally.
   programming first and the non-rooted Android host later:
   [roadmap](docs/roadmap.md).
 - End-user guide in Vietnamese: [hướng dẫn sử dụng](docs/huong-dan-su-dung.md).
+- Field anti-patterns to re-check before deploying or debugging:
+  [anti-patterns](docs/anti-patterns.md).
 - GitHub Actions runs the test suite on Windows and Ubuntu, but the
   organization's Actions billing is currently exhausted, so treat local
   `go build ./... && go vet ./... && go test ./...` as the acceptance gate.

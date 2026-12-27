@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- New field-lessons catalog (`docs/anti-patterns.md`): every real trap hit
+  while bringing the product up on two machines — stale dist deploys, a
+  preinstalled usbipd masking a missing service, the Tailscale APIPA state,
+  invite minting clearing the pending code, pipe elevation, MSYS quoting,
+  the service-held-binary copy retry, ProgramData ACLs, exit codes masked
+  by pipelines, and the mock-versus-hardware evidence rule. Linked from the
+  README.
+
 - Test-only fix: the health loop unit test counted doctor passes with an
   unsynchronized field read from two goroutines; the counter is now
   mutex-protected so the race detector stays clean.
