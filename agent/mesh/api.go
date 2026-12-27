@@ -120,6 +120,7 @@ func (n *Node) LocalHandler() http.Handler {
 		return n.probeConnection(r.Context(), r.PathValue("id"), input.Profile)
 	}))
 	mux.HandleFunc("GET /v1/mesh/tap", output(func(*http.Request) (map[string]bool, error) { return n.tapStatus(), nil }))
+	mux.HandleFunc("GET /v1/mesh/metrics", output(func(*http.Request) (MetricsSummary, error) { return n.metricsSummary(14), nil }))
 	mux.HandleFunc("PUT /v1/mesh/tap/{device}", empty(func(r *http.Request) error {
 		var input struct {
 			Enabled bool `json:"enabled"`

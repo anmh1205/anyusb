@@ -769,6 +769,36 @@ $("remote-doctor-refresh").onclick = action(async () => {
   renderRemoteChecks(checks);
 });
 
+async function fetchMetrics() {
+  let summary;
+  try {
+    summary = await api(mesh + "/metrics");
+  } catch {
+    return;
+  }
+  const hasData = summary.days.length || summary.hot_devices.length || summary.peers.length;
+  $("metrics-box").hidden = !hasData;
+  if (!hasData) return;
+  const days = $("metrics-days");
+  const devices = $("metrics-devices");
+  const peers = $("metrics-peers");
+  if (summary.days.length) {
+    const rows = summary.days.map(d =>
+      "<tr><td>" + d.date + "</td><td>" + d.attach + "</td><td>" + d.reattach + "</td><td>" + d.disconnect + "</td></tr>").join("");
+    days.innerHTML = '<table class="metrics-table"><thead><tr><th>Ngày</th><th>Gắn mới</th><th>Gắn lại</th><th>Ngắt</th></tr></thead><tbody>' + rows + "</tbody></table>";
+  } else {
+    days.textContent = "Chưa có lượt gắn nào được ghi.";
+  }
+  const deviceRows = (summary.hot_devices || []).map(d =>
+    "<li>" + peerName(d.device) + " — " + (d.attach + d.reattach) + " lượt gắn, tổng "
+      + Math.round(d.attached_seconds / 60) + " phút gắn</li>").join("");
+  devices.innerHTML = deviceRows ? "<p class=\"meta\">Thiết bị hoạt động nhiều nhất:</p><ul>" + deviceRows + "</ul>" : "";
+  const peerRows = (summary.peers || []).map(p =>
+    "<li>" + peerName(p.peer) + " — " + p.leases + " lượt thuê, tổng "
+      + Math.round(p.lease_seconds / 60) + " phút dùng thiết bị</li>").join("");
+  peers.innerHTML = peerRows ? "<p class=\"meta\">Máy đã ghép cặp dùng thiết bị:</p><ul>" + peerRows + "</ul>" : "";
+}
+
 let tapSocket = null;
 function openTapViewer(peer, device, deviceLabel) {
   const viewer = $("tap-viewer");
@@ -816,6 +846,7 @@ $("remote-log-box").addEventListener("toggle", () => {
 });
 
 async function poll() {
+  fetchMetrics().catch(() => {});
   if (state.polling) return;
   state.polling = true;
   try {

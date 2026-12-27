@@ -88,6 +88,9 @@ type Node struct {
 	logTailProvider LogTailProvider
 
 	tapHubs map[string]*tapHub
+
+	metricsMu   sync.Mutex
+	metricsData *metrics
 }
 
 func New(ctx context.Context, adapter platform.Adapter, dir, name, advertised, backend string) (*Node, error) {

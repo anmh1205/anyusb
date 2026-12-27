@@ -91,6 +91,7 @@ func (n *Node) publishLocked(kind, id string) {
 func (n *Node) publishEventLocked(event Event) {
 	n.revision++
 	event.Epoch, event.Seq, event.At = n.epoch, n.revision, time.Now().UTC()
+	n.recordEventMetrics(event.Type, event.Device, event.At)
 	n.recentEvents = append(n.recentEvents, event)
 	if len(n.recentEvents) > 128 {
 		n.recentEvents = append([]Event(nil), n.recentEvents[len(n.recentEvents)-128:]...)
@@ -700,6 +701,7 @@ func (n *Node) reconcileLoop() {
 			return
 		case <-ticker.C:
 			n.reconcile()
+			n.flushMetrics()
 		}
 	}
 }
