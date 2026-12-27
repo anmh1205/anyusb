@@ -104,13 +104,15 @@ Use Go 1.24 or newer.
 .\scripts\build.ps1
 ```
 
-The script builds `anyusbd` and `anyusb` for Linux and Windows on amd64 and arm64
-under `dist/`. On Linux, build the current architecture with:
+The script builds `anyusbd`, `anyusb` and the opt-in `anylab` adapter for Linux
+and Windows on amd64 and arm64 under `dist/`. On Linux, build the current
+architecture with:
 
 ```sh
 mkdir -p dist
 go build -trimpath -o dist/anyusbd ./agent/cmd/anyusbd
 go build -trimpath -o dist/anyusb ./cli
+go build -trimpath -o dist/anylab ./cmd/anylab
 ```
 
 ## Install on Linux

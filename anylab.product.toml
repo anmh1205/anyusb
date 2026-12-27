@@ -11,7 +11,8 @@ availability = "free"
 source = "open_source"
 lifecycle = "beta"
 integration = "standalone"
-platforms = ["windows", "linux", "android"]
+# Android host is roadmap M5; declare it once it ships.
+platforms = ["windows", "linux"]
 distribution = ["download", "github"]
 repo = "https://github.com/anmh1205/anyusb"
 homepage = "https://anylab.vn/products/anyusb"

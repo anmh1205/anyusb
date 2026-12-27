@@ -11,7 +11,13 @@
   update check — every flow is explicit, tokens live in the Windows
   credential store only, and typing nothing leaves the free USB sharing
   path untouched. Linux account flows wait for the OS credential store
-  integration; the adapter is inert there.
+  integration; the adapter is inert there. The Windows credential store maps
+  a missing credential to `ErrNotFound` (using the Win32 call error instead
+  of `GetLastError`), so activation, license, heartbeat and deactivation work
+  on a fresh machine; `update --check` reports the real build version; device
+  login uses the server's default `anylab-cli` client id;
+  `anylab.product.toml` declares only the shipped Windows/Linux platforms;
+  `scripts/build.ps1` builds `cmd/anylab` too.
 
 - Usage metrics for the dashboard: the agent now accumulates real usage
   counters from its own event stream — device attach/reattach/disconnect

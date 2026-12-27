@@ -29,7 +29,11 @@ var productionKeys = []anylab.PublicKeyEntry{}
 
 const defaultEndpoint = "http://127.0.0.1:8080"
 
-const clientID = "anyusb-cli"
+// clientID is the public client registered in the platform's clients table.
+// The server's default seed registers anylab-cli (kind cli); a deployment
+// that registers a product-specific client can seed it via ANYLAB_CLIENTS
+// and change this constant to match.
+const clientID = "anylab-cli"
 
 func main() {
 	endpoint := flag.String("endpoint", defaultEndpoint, "AnyLab platform API base URL")
@@ -249,8 +253,7 @@ func runLicense(keyring *anylab.Keyring, now time.Time) {
 }
 
 func runUpdate(ctx context.Context, client *http.Client, endpoint string, keyring *anylab.Keyring, channel string) {
-	current := "0.0.0"
-	check, err := anylab.CheckUpdate(ctx, client, endpoint, keyring, "anyusb", channel, current)
+	check, err := anylab.CheckUpdate(ctx, client, endpoint, keyring, "anyusb", channel, version)
 	if err != nil {
 		fail(err)
 	}

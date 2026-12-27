@@ -53,6 +53,19 @@ tokens, _ := client.AwaitApproval(ctx, start)
 
 Store tokens in the operating system credential store — contract section 02.
 
+## The `anylab` command
+
+`cmd/anylab` is the opt-in adapter CLI (`anylab login`, `activate --key`,
+`activate --request-file` / `--grant-file`, `devices --license`,
+`deactivate --activation`, `heartbeat`, `license`, `update --check`). Nothing
+runs until one of these commands is invoked; `--endpoint` defaults to
+`http://127.0.0.1:8080`.
+
+Device login uses the public client id `anylab-cli`, which the platform
+server registers in its default seed (`ANYLAB_CLIENTS`). A deployment that
+registers a product-specific client id must add it to `ANYLAB_CLIENTS` and
+update `clientID` in `cmd/anylab/main.go` to match.
+
 ## Tests
 
 ```sh

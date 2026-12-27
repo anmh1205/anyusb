@@ -71,9 +71,9 @@ func (systemStore) Save(name, value string) error {
 	if len(blob) > 0 {
 		entry.blob = &blob[0]
 	}
-	ret, _, _ := procCredWrite.Call(uintptr(unsafe.Pointer(&entry)), 0)
+	ret, _, callErr := procCredWrite.Call(uintptr(unsafe.Pointer(&entry)), 0)
 	if ret == 0 {
-		return fmt.Errorf("credential store: CredWriteW failed: %w", windows.GetLastError())
+		return fmt.Errorf("credential store: CredWriteW failed: %w", callErr)
 	}
 	return nil
 }
@@ -85,13 +85,12 @@ func (systemStore) Load(name string) (string, error) {
 		return "", fmt.Errorf("credential name %q: %w", name, err)
 	}
 	var cred *credential
-	ret, _, _ := procCredRead.Call(uintptr(unsafe.Pointer(target)), credentialTypeGeneric, 0, uintptr(unsafe.Pointer(&cred)))
+	ret, _, callErr := procCredRead.Call(uintptr(unsafe.Pointer(target)), credentialTypeGeneric, 0, uintptr(unsafe.Pointer(&cred)))
 	if ret == 0 {
-		lastErr := windows.GetLastError()
-		if lastErr == windows.ERROR_NOT_FOUND {
+		if callErr == windows.ERROR_NOT_FOUND {
 			return "", ErrNotFound
 		}
-		return "", fmt.Errorf("credential store: CredReadW failed: %w", lastErr)
+		return "", fmt.Errorf("credential store: CredReadW failed: %w", callErr)
 	}
 	defer procCredFree.Call(uintptr(unsafe.Pointer(cred)))
 	value := make([]byte, cred.blobSize)
@@ -107,13 +106,12 @@ func (systemStore) Delete(name string) error {
 	if err != nil {
 		return fmt.Errorf("credential name %q: %w", name, err)
 	}
-	ret, _, _ := procCredDelete.Call(uintptr(unsafe.Pointer(target)), credentialTypeGeneric, 0)
+	ret, _, callErr := procCredDelete.Call(uintptr(unsafe.Pointer(target)), credentialTypeGeneric, 0)
 	if ret == 0 {
-		lastErr := windows.GetLastError()
-		if lastErr == windows.ERROR_NOT_FOUND {
+		if callErr == windows.ERROR_NOT_FOUND {
 			return nil
 		}
-		return fmt.Errorf("credential store: CredDeleteW failed: %w", lastErr)
+		return fmt.Errorf("credential store: CredDeleteW failed: %w", callErr)
 	}
 	return nil
 }
