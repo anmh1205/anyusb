@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `anyusb update` now applies an update, not just checks it: it downloads the
+  release's platform archive (`anyusb-vX.Y.Z-<os>-<arch>.zip` or `.tar.gz`)
+  and `checksums.txt`, verifies the SHA-256, extracts the two binaries, and
+  replaces the installed copies after stopping the service (Windows waits for
+  `Stopped` with the proven retry loop and restarts via the service manager;
+  Linux restarts `anyusbd` and `anyusb-usbipd` with systemctl). It refuses to
+  run without elevation and without `--yes`, because applying restarts the
+  local service. Unit tests cover the checksum, zip, tar.gz, and truncated
+  download paths; the live apply run waits for the first GitHub release.
+
 - `anyusb version` and `anyusb update --check`: both binaries now carry a
   build-time version (injected by `scripts/build.ps1` from
   `desktop/package.json`, the single source of truth; the agent logs it at
