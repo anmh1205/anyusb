@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- CLI preflight: every control-pipe command now explains the two operator
+  mistakes in Vietnamese instead of a raw pipe error — service not
+  installed ("Chưa cài dịch vụ AnyUSB trên máy này…", exit code 3, the
+  failure that silently wasted three pairing codes on 2026-12-27) and
+  non-elevated clients ("…Run as administrator…", exit code 4). Verified
+  live on the real machine: non-elevated `anyusb list` exits 4 with the
+  Vietnamese guidance plus the original detail line.
+- Minting a new invite while one is still pending now flags
+  `replaced_pending` in the response; the UI warns that the previous code
+  is dead, and pairing attempts with a mismatched/expired code map to a
+  Vietnamese "mint a new code on the sharing machine" message.
+- Draft release notes for v0.2.1 (`docs/release-notes/0.2.1.md`) plus the
+  locally built artifacts (four archives + `checksums.txt`, `dist/release-
+  v0.2.1/`) so publishing is a single step once the owner approves it.
+- README gains a Vietnamese CLI quickstart (install → doctor → pair →
+  share → connect) with the current commands and exit-code behavior.
+
 - Roadmap gains a dated progress block (2026-12-27): what merged and holds
   real evidence (identity persistence across three service restarts, the
   Vietnamese UI error pipeline, the update flow, the release script, the

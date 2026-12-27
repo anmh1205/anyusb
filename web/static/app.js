@@ -59,6 +59,8 @@ const viErrorPatterns = [
     "Dịch vụ hoặc đường tới máy kia đang quá tải; đợi vài giây rồi thử lại."],
   [/forbidden|unauthorized/i, "Không đủ quyền cho tác vụ này; hãy mở lại AnyUSB với quyền phù hợp."],
   [/not found/i, "Không tìm thấy mục yêu cầu; bấm Làm mới rồi thử lại."],
+  [/no active pairing invitation|pairing code did not match|invalid PAKE share|pairing session/i,
+    "Mã ghép cặp sai hoặc đã hết hạn — bấm Tạo mã mời 4 số phía máy chia sẻ rồi nhập lại."],
 ];
 
 function viError(text) {
@@ -867,6 +869,7 @@ $("pair").onsubmit = action(async () => {
 $("invite").onclick = action(async () => {
   const invite = await api(mesh + "/invite", "POST");
   $("invite-code").textContent = "Mã mời: " + invite.code + " · hết hạn lúc " + new Date(invite.expires).toLocaleTimeString();
+  if (invite.replaced_pending) status("notice", "Mã mời trước đó đã bị thay thế và không còn dùng được — dùng mã mới này.");
 });
 $("doctor").onclick = action(async () => {
   const checks = await api("/v1/doctor");

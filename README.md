@@ -16,6 +16,40 @@ uses the operating system's USB/IP driver to attach a remote device locally.
   organization's Actions billing is currently exhausted, so treat local
   `go build ./... && go vet ./... && go test ./...` as the acceptance gate.
 
+## Bắt đầu nhanh bằng dòng lệnh (tiếng Việt)
+
+Cả hai máy chạy PowerShell **Run as administrator** (dịch vụ pipe từ chối
+client không nâng quyền — `anyusb` sẽ báo rõ kèm exit code nếu thiếu):
+
+```powershell
+# 1) Cài (một lần, mỗi máy) — từ thư mục checkout:
+.\scripts\install-windows.ps1 -BuildDirectory .\dist\windows-amd64 -DesktopInstaller
+#    Ubuntu:  sudo apt install ./anyusb_<phiên-b>_amd64.deb
+
+# 2) Kiểm dịch vụ + driver (kỳ vọng mọi dòng OK; có cả check địa chỉ Tailscale):
+anyusb doctor
+
+# 3) Ghép cặp — máy A tạo mã, máy B nhập (mã sống 5 phút, dùng sai 3 lần thì vô hiệu):
+anyusb pair invite                       # trên máy A → in "Invite code: <4 số>"
+anyusb pair <IP-máy-A> <MÃ-4-SỐ>         # trên máy B
+anyusb peers                             # hai bên cùng thấy tên nhau
+
+# 4) Chia sẻ thiết bị (máy cắm USB):
+anyusb list                              # xem busid/ID thiết bị
+anyusb share --managed <DEVICE_ID>
+
+# 5) Dùng thiết bị (máy lập trình):
+anyusb list --peer <PEER>                # thiết bị của máy kia
+anyusb connect --peer <PEER> <DEVICE_ID> --wait 60s
+anyusb list --imports                    # COM/tty mới trên máy này
+
+# Ngắt: anyusb disconnect --connection <ID>  rồi  anyusb unshare --managed <DEVICE_ID>
+```
+
+Lỗi thường gặp in thẳng bằng tiếng Việt: chưa cài dịch vụ (exit 3) hoặc cần
+nâng quyền (exit 4); khi pair sai/hết hạn mã, UI/CLI chỉ dẫn mint lại phía
+máy chia sẻ. Chi tiết đầy đủ: [hướng dẫn sử dụng](docs/huong-dan-su-dung.md).
+
 ## Desktop app
 
 Install AnyUSB on both computers and open it from the Start menu or Ubuntu's
