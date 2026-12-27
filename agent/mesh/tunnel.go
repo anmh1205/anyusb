@@ -144,8 +144,13 @@ func relayWithProgress(ctx context.Context, left, right net.Conn, progress relay
 	closeBoth := func() {
 		closeOnce.Do(func() {
 			close(stopping)
-			_ = left.SetDeadline(time.Now())
-			_ = right.SetDeadline(time.Now())
+			// Closing (not deadline-tricking) is the only teardown that
+			// reliably unblocks a pump sitting inside a deadline-less read
+			// on Windows IOCP; the deadline field is already consumed by
+			// earlier operations. Both conns belong to this relay call, so
+			// closing them here is the owner's cleanup.
+			_ = left.Close()
+			_ = right.Close()
 		})
 	}
 	stop := context.AfterFunc(ctx, closeBoth)
@@ -160,7 +165,15 @@ func relayWithProgress(ctx context.Context, left, right net.Conn, progress relay
 	}()
 	first := <-done
 	closeBoth()
-	second := <-done
+	var second relayPumpResult
+	select {
+	case second = <-done:
+	case <-time.After(2 * time.Second):
+		// closeBoth already closed both conns; a pump that still has not
+		// returned is wedged in a syscall that ignores cancellation. Give up
+		// waiting rather than hanging the tunnel teardown.
+		second = relayPumpResult{direction: "download"}
+	}
 	result := RelayResult{Reason: relayReason(ctx, first)}
 	for _, pump := range []relayPumpResult{first, second} {
 		if pump.direction == "upload" {
