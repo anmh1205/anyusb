@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Usage metrics for the dashboard: the agent now accumulates real usage
+  counters from its own event stream — device attach/reattach/disconnect
+  counts per local day, how long each device stayed attached, and
+  per-peer lease counts and seconds — persisted to metrics.json in the
+  state dir (throttled flush, survives restarts) and served at
+  `GET /v1/mesh/metrics`. The UI grows a "Hoạt động & số liệu" panel with
+  the day table, the hot-device leaderboard, and per-peer usage.
 - Remote serial tap (the remote monitor's phase 2): the machine that owns
   the device can opt in per shared device — off by default, persisted — to
   let a paired machine watch the byte stream of its managed tunnel. The

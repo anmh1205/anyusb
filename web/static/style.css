@@ -434,3 +434,23 @@ summary { cursor: pointer; font-weight: 600; }
 .remote-doctor {
   margin: 8px 0;
 }
+
+.metrics-table {
+  border-collapse: collapse;
+  margin: 8px 0;
+  font-size: 0.92em;
+}
+.metrics-table th,
+.metrics-table td {
+  border: 1px solid var(--line, #ccc);
+  padding: 2px 10px;
+  text-align: right;
+}
+.metrics-table th:first-child,
+.metrics-table td:first-child {
+  text-align: left;
+}
+#metrics-box ul {
+  margin: 4px 0 10px 18px;
+  padding: 0;
+}
