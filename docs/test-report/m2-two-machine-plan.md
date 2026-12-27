@@ -46,6 +46,38 @@ anyusb peers                              # kỳ vọng: thấy DESKTOP-1JEAMUN
 
 Điểm kiểm: `anyusb peers` hai bên đều thấy nhau; UI hiện "Trực tuyến · Tailscale".
 
+### 2.1. Khắc phục khi TCP 47443 không tới được (đã gặp thật 2026-12-27)
+
+Kiểm theo thứ tự trên máy **bị gọi tới** (host cắm USB):
+
+1. Listener: `netstat -ano | findstr 47443` — kỳ vọng `0.0.0.0:47443` và `[::]:47443`
+   (dual-stack, cùng PID dịch vụ `anyusbd`).
+2. Firewall: `Get-NetFirewallRule -DisplayName 'AnyUSB peer HTTPS' | Get-NetFirewallPortFilter`
+   và `... | Get-NetFirewallAddressFilter` — kỳ vọng Inbound TCP 47443, Action Allow,
+   Profile Any, remote `LocalSubnet + 100.64.0.0/10 + fd7a:115c:a1e0::/48`.
+   Thiếu thì tạo lại (elevated):
+
+   ```powershell
+   New-NetFirewallRule -DisplayName 'AnyUSB peer HTTPS' -Direction Inbound -Protocol TCP `
+     -LocalPort 47443 -Action Allow -Profile Any `
+     -RemoteAddress 'LocalSubnet','100.64.0.0/10','fd7a:115c:a1e0::/48'
+   ```
+
+3. **Địa chỉ Tailscale trên adapter** (gốc rễ thật của sự cố 27/12: adapter chỉ còn
+   `169.254.x.x` APIPA sau khi mạng nhảy, nên không máy nào gọi tới được dù tailscaled
+   vẫn kết nối — `tailscale status` vẫn hiện node Online): chạy `ipconfig` và tìm
+   adapter `Tailscale` — phải có `IPv4 Address . . . 100.x.x.x` và
+   `fd7a:115c:a1e0::/48`. Nếu chỉ thấy APIPA 169.254:
+
+   ```text
+   tailscale down
+   tailscale up        # lệnh không cần admin khi user là operator; nếu bị chặn: elevated
+   ```
+
+   (elevated thay thế: `Restart-Service Tailscale`.)
+4. Test hai chiều: `Test-NetConnection <IP-Tailscale-đối-phương> -Port 47443` trên
+   cả host và client. ICMP ping bị chặn là bình thường — chỉ TCP 47443 mới là điểm kiểm.
+
 ## 3. Kịch bản serial/COM (thiết bị thật khi chủ cắm)
 
 Chuẩn bị trước khi cắm (baseline trên cả hai máy):
