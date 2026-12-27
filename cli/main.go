@@ -40,7 +40,9 @@ const usage = `Usage: anyusb [-socket PATH] [-json] COMMAND
   monitor PEER DEVICE [--port PORT] [--baud BAUD] [--dtr] [--rts]
   ui
   doctor
-  diagnostics`
+  diagnostics
+  version
+  update [--check]`
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -151,6 +153,39 @@ func runCLI(ctx context.Context, args []string, output io.Writer) error {
 			encoder.SetIndent("", "  ")
 		}
 		return encoder.Encode(bundle)
+	case "version":
+		if len(args) != 0 {
+			return fmt.Errorf("usage: anyusb version")
+		}
+		return result(map[string]string{"version": version}, "anyusb "+version, nil)
+	case "update":
+		flags := flag.NewFlagSet("update", flag.ContinueOnError)
+		flags.SetOutput(output)
+		checkOnly := flags.Bool("check", true, "check the latest GitHub release (apply flow is not implemented yet)")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if len(flags.Args()) != 0 || !*checkOnly {
+			return fmt.Errorf("usage: anyusb update --check")
+		}
+		report, err := checkUpdate(ctx)
+		if err != nil {
+			return err
+		}
+		if *jsonOutput {
+			return json.NewEncoder(output).Encode(report)
+		}
+		message := "anyusb " + report.Current
+		if report.Latest != "" {
+			message += " · latest release " + report.Latest
+			if report.Update {
+				message += " — update available: " + report.HTMLURL
+			}
+		}
+		if report.Note != "" {
+			message += " (" + report.Note + ")"
+		}
+		return result(report, message, nil)
 	case "watch":
 		if len(args) != 0 {
 			return fmt.Errorf("usage: anyusb watch")

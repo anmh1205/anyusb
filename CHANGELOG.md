@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `anyusb version` and `anyusb update --check`: both binaries now carry a
+  build-time version (injected by `scripts/build.ps1` from
+  `desktop/package.json`, the single source of truth; the agent logs it at
+  startup), and the CLI can compare it against the latest GitHub release
+  feed. The apply flow lands in a later change once a release exists.
+  Verified live: `anyusb update --check` against GitHub returns a clean
+  "no release published yet" verdict today.
+
 - The local web UI translates the backend's English diagnostics into
   Vietnamese sentences at the four places an operator actually sees them
   (HTTP error notices, connection failure details, probe results, and the

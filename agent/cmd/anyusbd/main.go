@@ -184,7 +184,7 @@ func run(parent context.Context, opt options) error {
 			go node.MaintainAdvertise(ctx, port)
 		}
 	}
-	log.Printf("anyusbd listening on %s", opt.socket)
+	log.Printf("anyusbd %s listening on %s", agentVersion, opt.socket)
 	results := make(chan error, len(servers))
 	for _, svc := range servers {
 		go func() { results <- svc.server.Serve(svc.listener) }()
