@@ -106,6 +106,14 @@ tiếp. Cần **hai máy Windows thật** (hoặc Windows host ↔ Linux client)
 
 Nghiên cứu xong, quyết định KHÔNG làm bây giờ:
 
+- **tsnet (Tailscale nhúng)**: PoC chạy được trên Windows không admin
+  (headscale local + 2 node userspace WireGuard — enroll 0,32s, handshake
+  0,51ms, throughput 29/60/79 MB/s ở 4/16/64 KiB — ~200 lần trên KPI USB-
+  serial), nhưng **không nhúng bây giờ**: trùng lớp giá trị với tailscaled
+  mà sản phẩm đã dùng như overlay tuỳ chọn; +31 MB binary và ~70–95 MB RAM
+  mỗi node; thêm hệ identity thứ hai (enroll node) cạnh pair-TLS. Số liệu +
+  điều kiện làm lại + thiết kế phác: [docs/tsnet.md](tsnet.md).
+
 - **Relay 3 máy (A chia sẻ cho B qua C)**: đã khảo sát các giải pháp chuẩn
   (usbipd-win dùng SSH -R; relay chỉ thấy ciphertext kiểu ws_usb_linux;
   hub-and-spoke). Kết luận: **ghi roadmap, chưa xây** — (1) bài toán kết nối
