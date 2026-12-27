@@ -87,9 +87,11 @@ fallback) minutes apart, which is exactly how an operator's saved share or
 connection breaks with "device not found". Fix: the adapter remembers the
 last reported location per Windows instance ID (`Adapter.mergeLocations`) and
 reuses the cached path when a fresh read comes back empty, so one physical
-port keeps exactly one stable ID;
-`TestAdapterLocationCacheKeepsOneIdentityAcrossEmptyReads` locks it. The
-final run below validates the fix inside the running service.
+port keeps exactly one stable ID; the cache also persists to the agent state
+directory, because the very first read after a service start can fail the
+same way (observed live twice), and `loadLocations`/persistence tests lock
+the behavior. The final run below validates the fix inside the running
+service.
 
 **Finding 2: installer `-Upgrade` failure.** The first upgrade attempt stopped
 the service, replaced the binaries, and then failed: `sc.exe config anyusbd
