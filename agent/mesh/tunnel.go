@@ -507,6 +507,7 @@ func (n *Node) acceptLocal(ctx context.Context, session *connection, listener ne
 		if err != nil {
 			return
 		}
+		bridged := false
 		func() {
 			defer tcp.Close()
 			tunnelCtx, cancelTunnel := context.WithCancel(ctx)
@@ -517,16 +518,21 @@ func (n *Node) acceptLocal(ctx context.Context, session *connection, listener ne
 				return
 			}
 			defer ws.CloseNow()
-			if ws.Subprotocol() == tunnelProtocol {
-				go keepaliveLoop(tunnelCtx, cancelTunnel, ws)
-				result := relayWithProgress(tunnelCtx, tcp, websocket.NetConn(tunnelCtx, ws, websocket.MessageBinary),
-					func(direction string, count uint64, at time.Time) {
-						n.recordRelayProgress(session, direction, count, at)
-					}, nil)
-				n.finishRelay(session, result)
+			if ws.Subprotocol() != tunnelProtocol {
+				return
 			}
+			go keepaliveLoop(tunnelCtx, cancelTunnel, ws)
+			result := relayWithProgress(tunnelCtx, tcp, websocket.NetConn(tunnelCtx, ws, websocket.MessageBinary),
+				func(direction string, count uint64, at time.Time) {
+					n.recordRelayProgress(session, direction, count, at)
+				}, nil)
+			n.finishRelay(session, result)
+			bridged = true
 		}()
-		if onTunnelEnd != nil {
+		// Only an established tunnel signals the end: a stray or rejected
+		// local connection (the host answers 409 while another tunnel runs)
+		// must not look like a tunnel loss and churn a healthy import.
+		if bridged && onTunnelEnd != nil {
 			select {
 			case onTunnelEnd <- struct{}{}:
 			default:
@@ -663,7 +669,12 @@ func (n *Node) ensureImport(ctx context.Context, address, port string, le Lease,
 		if !localTunnel(imported, port) {
 			continue
 		}
-		if !reattach && le.Online && imported.RemoteBusID == le.BusID {
+		// Keep an import through a renewal gap: the tunnel runs on a separate
+		// connection from the renewals, so an unconfirmed renewal is not proof
+		// that the USB stream died. A real tunnel loss arrives through
+		// reattach; a revoked or expired lease ends this loop and releases
+		// the import.
+		if !reattach && imported.RemoteBusID == le.BusID {
 			return &imported, false, nil
 		}
 		if err := n.adapter.Detach(ctx, imported.Port); err != nil {
