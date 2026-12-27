@@ -109,6 +109,10 @@ func (n *Node) serveTunnel(w http.ResponseWriter, r *http.Request, owner, token 
 		if direction == "download" {
 			tapDirection = tapDirectionIn
 		}
+		if !n.tapWatched(le.Device) {
+			// Nobody listens: skip the decode and copy on the relay hot path.
+			return
+		}
 		decoder := tapDecoders[tapDirection]
 		if decoder == nil {
 			return

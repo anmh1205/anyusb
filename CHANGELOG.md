@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The relay only decodes the serial tap stream while someone is actually
+  watching it: the observer is skipped when no watcher is attached instead of
+  decoding and copying every relay chunk on the hot path.
+
 - Usage metrics for the dashboard: the agent now accumulates real usage
   counters from its own event stream — device attach/reattach/disconnect
   counts per local day, how long each device stayed attached, and
