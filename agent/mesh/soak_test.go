@@ -142,9 +142,11 @@ func runSoak(ctx context.Context, t *testing.T, client *Node, clientAdapter *pla
 			started := time.Now()
 			_ = conn.SetDeadline(started.Add(10 * time.Second))
 			if _, err := conn.Write(payload); err != nil {
+				t.Logf("SOAKDROP write: %v", err)
 				break
 			}
 			if _, err := ioReadFull(conn, echo); err != nil {
+				t.Logf("SOAKDROP read: %v", err)
 				break
 			}
 			latency := time.Since(started).Seconds() * 1000
@@ -164,6 +166,9 @@ func runSoak(ctx context.Context, t *testing.T, client *Node, clientAdapter *pla
 		}
 		report.Reconnects++
 		report.FailedBursts++
+		for _, view := range client.connectionViews() {
+			t.Logf("SOAKVIEW state=%s phase=%s err=%q lastFailure=%+v stats=%+v", view.State, view.Phase, view.Error, view.LastFailure, view.Stats)
+		}
 		_ = conn.Close()
 		if !sleepCtx(ctx, backoff) {
 			return finishReport(report, start, latencies, busyNanos)
