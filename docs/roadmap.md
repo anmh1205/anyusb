@@ -82,3 +82,34 @@ tiếp. Cần **hai máy Windows thật** (hoặc Windows host ↔ Linux client)
 - Không dựng driver riêng ngoài hợp đồng adapter chung (`agent/platform/`).
 - Driver-level nặng (UDE riêng, filter driver) — chỉ cân nhắc nếu M2/M4 chứng minh
   usbip-win2 không đủ; thời điểm đó ghi lý do và báo trước.
+
+## Tiến độ 2026-12-27 (PR #4–#18)
+
+Đã merge và có bằng chứng thật:
+
+- **M1 bền vững hơn**: cache định vị thiết bị ghi ra đĩa và nạp lại lúc khởi động —
+  ID thiết bị giữ nguyên qua 3 lượt restart dịch vụ (bb0c2267… bất đổi); `doctor`
+  có check địa chỉ Tailscale (bẫy APIPA thật).
+- **M4 phần UI**: UI dịch lỗi backend sang tiếng Việt tại 4 mặt hiển thị + status
+  fallback; verify bằng Chrome thật trên instance thật và instance dev, 0 console
+  error. Hướng dẫn người dùng cập nhật (mã mời 5 phút, `anyusb update`).
+- **M6 phần phân phối** (chưa phát hành): `anyusb version`, `anyusb update
+  --check` và `anyusb update --yes` (tải + SHA-256 + tự thay binary + restart
+  dịch vụ, chờ elevation + `--yes`), `scripts/release.ps1` tạo 4 archive +
+  `checksums.txt` + release nháp bằng `gh`, version 0.2.1 chờ draft. Lượt apply
+  thật chờ release đầu tiên được publish.
+- **Hardening dịch vụ**: log xoay vòng (đã chạy thật), failure recovery SCM,
+  health loop ghi log khi trạng thái doctor đổi mỗi 5 phút.
+- **Vận hành 2 máy**: runbook M2 có mục khắc phục 47443 (listener → firewall →
+  APIPA Tailscale → `sc query anyusbd`), script host/client cho adapter
+  USB-serial sẵn sàng chạy khi cắm thiết bị.
+
+Còn chờ (không thể tự làm thêm):
+
+- **M2 thật**: chủ bấm UAC combo trên SERVER (script nằm sẵn `C:/anmh1205/
+  combo-anyusb.ps1`: install → doctor → pair → peers) rồi cắm adapter
+  USB-serial; checklist mục 3 runbook chờ điền bằng chứng.
+- **M3**: Ubuntu bare-metal/VM thật (polkit/menu còn UNVERIFIED ngoài WSL2).
+- **M6**: publish release đầu (khi đó `anyusb update` chạy thật end-to-end) +
+  ký số installer (cần chứng chỉ của chủ).
+- Cold-boot auto-start verify ở dịp reboot tự nhiên.
