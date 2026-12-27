@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `anyusb doctor` on Windows now checks the Tailscale tunnel adapter's
+  address: it warns when the adapter exists but only holds an
+  autoconfiguration (169.254.x.x) address, which is the real failure seen on
+  2026-12-27 (tailscaled still connected, no remote machine could reach the
+  peer endpoint on TCP 47443) and the exact case the new M2 runbook
+  troubleshooting section 2.1 fixes. The PowerShell probe itself was
+  verified live on the affected machine (returns `ready` after the fix).
+
 - Version bumped to 0.2.1 for the next release draft: the tree now carries
   identity-cache persistence, the lease fast path, the dpkg directory fix,
   Vietnamese error translation in the UI, the update flow

@@ -765,7 +765,7 @@ func (a *Adapter) Detach(ctx context.Context, port int) error {
 }
 
 func (a *Adapter) Doctor(ctx context.Context) []platform.Check {
-	checks := make([]platform.Check, 0, 6)
+	checks := make([]platform.Check, 0, 7)
 	for _, tools := range []struct{ name, path string }{{"usbipd-win", a.host}, {"usbip-win2", a.client}} {
 		version, err := run(ctx, tools.name, tools.path, nil, "--version")
 		checks = append(checks, check(tools.name, version, err))
@@ -790,8 +790,33 @@ func (a *Adapter) Doctor(ctx context.Context) []platform.Check {
 			detail = "default usbipd inbound rule is enabled or could not be checked; restrict TCP 3240 for managed leases"
 		}
 		checks = append(checks, platform.Check{Name: "TCP 3240 peer isolation", OK: scoped, Detail: detail})
+		checks = append(checks, a.tailscaleCheck(ctx, path))
 	}
 	return checks
+}
+
+// tailscaleCheck catches the live failure seen on 2026-12-27: tailscaled
+// stays connected to the coordination plane while the tunnel adapter loses
+// its 100.64/10 address (APIPA only), so no remote machine can reach the
+// peer endpoint until the adapter is reset.
+func (a *Adapter) tailscaleCheck(ctx context.Context, powershell string) platform.Check {
+	output, err := run(ctx, "PowerShell Tailscale", powershell, nil, "-NoProfile", "-NonInteractive", "-Command",
+		`$ip = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -like '100.*' -and $_.InterfaceAlias -eq 'Tailscale' }); if ($ip.Count) { 'ready' } elseif (@(Get-NetAdapter -InterfaceAlias 'Tailscale' -ErrorAction SilentlyContinue).Count) { 'no-address' } else { 'absent' }`)
+	return tailscaleCheck(strings.TrimSpace(output), err)
+}
+
+func tailscaleCheck(output string, err error) platform.Check {
+	if err != nil {
+		return platform.Check{Name: "Tailscale address", OK: true, Detail: "could not query the Tailscale adapter: " + err.Error()}
+	}
+	switch output {
+	case "ready":
+		return platform.Check{Name: "Tailscale address", OK: true, Detail: "tunnel adapter holds a 100.64/10 address"}
+	case "no-address":
+		return platform.Check{Name: "Tailscale address", OK: false, Detail: "adapter holds only an autoconfiguration (169.254.x.x) address; run tailscale down and tailscale up, then re-check (docs/test-report/m2-two-machine-plan.md section 2.1)"}
+	default:
+		return platform.Check{Name: "Tailscale address", OK: true, Detail: "Tailscale adapter not present; LAN-only operation"}
+	}
 }
 
 func windowsServiceCheck(name, state string, err error) platform.Check {

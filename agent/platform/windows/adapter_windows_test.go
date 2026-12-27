@@ -2,6 +2,7 @@ package windows
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -268,5 +269,29 @@ func TestAdapterLocationCachePersistsAcrossRestarts(t *testing.T) {
 	empty, _ := second.mergeLocations([]pnpDevice{}, shared)
 	if empty[strings.ToUpper(instance)] != located[0].Location {
 		t.Fatalf("restarted adapter lost the persisted identity: %v", empty)
+	}
+}
+
+func TestTailscaleCheckStates(t *testing.T) {
+	cases := []struct {
+		name   string
+		output string
+		err    error
+		wantOK bool
+		detail string
+	}{
+		{"ready", "ready", nil, true, "tunnel adapter holds a 100.64/10 address"},
+		{"no-address", "no-address", nil, false, "adapter holds only an autoconfiguration"},
+		{"absent", "absent", nil, true, "Tailscale adapter not present"},
+		{"query-failed", "", errors.New("timeout"), true, "could not query the Tailscale adapter"},
+	}
+	for _, item := range cases {
+		got := tailscaleCheck(item.output, item.err)
+		if got.OK != item.wantOK {
+			t.Fatalf("%s: OK=%v want %v (detail %q)", item.name, got.OK, item.wantOK, got.Detail)
+		}
+		if !strings.Contains(got.Detail, item.detail) {
+			t.Fatalf("%s: detail %q does not contain %q", item.name, got.Detail, item.detail)
+		}
 	}
 }
