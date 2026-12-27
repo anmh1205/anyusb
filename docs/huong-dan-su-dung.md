@@ -34,6 +34,9 @@ Cả hai máy (máy cắm USB và máy dùng) phải cài AnyUSB.
 
 Ghép cặp xong được lưu lại; các lần mở sau không cần ghép lại.
 
+Mã 4 số có hiệu lực **5 phút** — nếu máy kia chưa kịp nhập (ví dụ chờ UAC),
+bấm **Tạo mã mời 4 số** lần nữa để lấy mã mới.
+
 ## 3. Chia sẻ thiết bị (máy cắm USB)
 
 1. Trên máy **cắm cáp USB**, chọn **Máy này**.
@@ -71,7 +74,21 @@ Ghép cặp xong được lưu lại; các lần mở sau không cần ghép l�
 Windows lưu log dịch vụ tại `C:\ProgramData\AnyUSB\logs\anyusbd.log`
 (tự xoay vòng, cần quyền admin để đọc).
 
-## 6. Giới hạn đã biết
+## 6. Cập nhật AnyUSB
+
+Trong cửa sổ PowerShell (chế độ **Run as administrator**):
+
+```text
+anyusb update --check   # so sánh với bản phát hành mới nhất trên GitHub
+anyusb update --yes     # tải về, kiểm tra SHA-256 rồi tự cài; dịch vụ khởi động lại
+```
+
+`anyusb update` chỉ làm việc khi có bản phát hành trên GitHub của dự án; nếu
+chưa có, lệnh báo "no release published on GitHub yet" và không đổi gì trên
+máy. Cách cập nhật thay thế: tải installer mới từ trang phát hành và chạy
+lại (installer tự nâng cấp, giữ nguyên ghép cặp).
+
+## 7. Giới hạn đã biết
 
 - Chưa test toàn bộ thiết bị: ST-Link/J-Link/CMSIS-DAP, CDC-NCM, mạng USB,
   âm thanh/video vẫn ở trạng thái "chưa xác minh" — dùng được nhưng chưa có
