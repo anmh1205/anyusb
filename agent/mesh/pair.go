@@ -56,7 +56,7 @@ func (n *Node) newInvite() (invite, error) {
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	n.invite = invite{Code: fmt.Sprintf("%04d", number), Expires: time.Now().Add(2 * time.Minute), tries: 3}
+	n.invite = invite{Code: fmt.Sprintf("%04d", number), Expires: time.Now().Add(5 * time.Minute), tries: 3}
 	clear(n.pending)
 	return n.invite, nil
 }

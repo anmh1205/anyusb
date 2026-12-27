@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Pairing invite codes now stay valid for five minutes instead of two,
+  because pairing two machines over Tailscale needs one elevated prompt on
+  each side and the old window expired while the second machine waited for
+  UAC. Attempt limits are unchanged (three tries per code).
+
 - `anyusb update` now applies an update, not just checks it: it downloads the
   release's platform archive (`anyusb-vX.Y.Z-<os>-<arch>.zip` or `.tar.gz`)
   and `checksums.txt`, verifies the SHA-256, extracts the two binaries, and
