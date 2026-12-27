@@ -14,7 +14,7 @@ import (
 // plane then answers that the log is not exposed.
 var logTailFile string
 
-var errLogTailUnavailable = errors.New("this agent logs to its console only; start the Windows service or a development run to keep a file log")
+var errLogTailUnavailable = errors.New("agent này chỉ ghi log ra console; hãy chạy dưới dạng Windows service hoặc chế độ dev để có file log")
 
 // openAgentLog opens a file log in dir for runs that have no service log
 // (development and desktop-launched agents) and points the remote log-tail

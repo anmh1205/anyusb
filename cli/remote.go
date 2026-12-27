@@ -40,14 +40,7 @@ func remoteCommand(ctx context.Context, c client, args []string, out io.Writer, 
 			return true, json.NewEncoder(out).Encode(checks)
 		}
 		return true, printTable(out, []string{"CHECK", "STATUS", "DETAIL"}, checks, func(check platform.Check) []string {
-			status := "CHECK"
-			switch {
-			case check.OK:
-				status = "OK"
-			case check.Optional:
-				status = "OPTIONAL"
-			}
-			return []string{check.Name, status, check.Detail}
+			return []string{check.Name, doctorStatus(check), check.Detail}
 		})
 	case "log":
 		lines := 0
