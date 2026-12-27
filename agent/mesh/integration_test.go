@@ -1143,6 +1143,116 @@ func TestFollowLeaseKeepsImportThroughTemporaryRenewalFailure(t *testing.T) {
 	}
 }
 
+func TestFollowLeaseKeepsImportWhenRenewalStaysUnconfirmed(t *testing.T) {
+	// A renewal that keeps failing past the grace period must not detach a
+	// live import: the tunnel runs on a separate connection from the
+	// renewals, and the lease is still inside its TTL.
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	host, port, _ := net.SplitHostPort(listener.Addr().String())
+	lease := Lease{ID: "test", BusID: "1-4", Online: true}
+	imported := platform.Import{Port: 3, RemoteHost: host, RemotePort: port, RemoteBusID: lease.BusID}
+	adapter := &testAdapter{imported: &imported}
+	node := &Node{adapter: adapter}
+
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		problem(w, failure(http.StatusServiceUnavailable, "renewal keeps failing"))
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	session := &connection{
+		Connection: Connection{ID: lease.ID},
+		cancel:     cancel,
+		done:       make(chan struct{}),
+	}
+	go func() {
+		_, _, _ = node.followLease(ctx, session, server.Client(), Peer{Endpoint: server.Listener.Addr().String()}, lease, listener)
+		close(session.done)
+	}()
+	// The grace period is 6 s; the old code detached the import on the first
+	// maintenance pass after it. Well past that, the import must still be
+	// there and the session must still be running.
+	time.Sleep(7500 * time.Millisecond)
+	select {
+	case <-session.done:
+		t.Fatal("session ended although the lease is still inside its TTL")
+	default:
+	}
+	if imports, err := adapter.ListImports(ctx); err != nil || len(imports) != 1 || imports[0].Port != imported.Port {
+		t.Fatalf("an unconfirmed renewal past the grace detached the import: %v, %v", imports, err)
+	}
+}
+
+func TestFollowLeaseIgnoresStrayLocalConnections(t *testing.T) {
+	// A local connection the host rejects (a second dialer into the lease's
+	// listener while the real tunnel runs) must not look like a tunnel loss:
+	// the old code detached and re-attached the healthy import for it.
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	host, port, _ := net.SplitHostPort(listener.Addr().String())
+	lease := Lease{ID: "test", BusID: "1-4", Online: true}
+	imported := platform.Import{Port: 3, RemoteHost: host, RemotePort: port, RemoteBusID: lease.BusID}
+	adapter := &testAdapter{imported: &imported}
+	node := &Node{adapter: adapter}
+
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		jsonResponse(w, http.StatusOK, lease)
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	session := &connection{
+		Connection: Connection{ID: lease.ID},
+		cancel:     cancel,
+		done:       make(chan struct{}),
+	}
+	node.mu.Lock()
+	node.connections = map[string]*connection{lease.ID: session}
+	node.mu.Unlock()
+	go func() {
+		_, _, _ = node.followLease(ctx, session, server.Client(), Peer{Endpoint: server.Listener.Addr().String()}, lease, listener)
+		close(session.done)
+	}()
+	stray, err := net.DialTimeout("tcp4", listener.Addr().String(), 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stray.Close()
+	// The next maintenance passes must leave the healthy import alone: no
+	// detach, no re-attach, no reconnect counter.
+	time.Sleep(3500 * time.Millisecond)
+	select {
+	case <-session.done:
+		t.Fatal("session ended although the lease is healthy")
+	default:
+	}
+	views := node.connectionViews()
+	if len(views) != 1 {
+		t.Fatalf("connection views = %d, want 1", len(views))
+	}
+	if views[0].Stats.ReconnectCount != 0 {
+		t.Fatalf("a stray local connection churned the import: reconnect_count = %d", views[0].Stats.ReconnectCount)
+	}
+	if imports, err := adapter.ListImports(ctx); err != nil || len(imports) != 1 || imports[0].Port != imported.Port {
+		t.Fatalf("a stray local connection lost the import: %v, %v", imports, err)
+	}
+}
+
 func TestPairingInviteExhaustsAfterThreeAttempts(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
