@@ -58,7 +58,11 @@ func (c client) requestBody(ctx context.Context, method, path string, body io.Re
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("contact anyusbd on %s: %w", c.socket, err)
+		wrapped := fmt.Errorf("contact anyusbd on %s: %w", c.socket, err)
+		if exit := classifyPipeError(wrapped); exit != nil {
+			return nil, exit
+		}
+		return nil, wrapped
 	}
 	if res.StatusCode >= 200 && res.StatusCode < 300 {
 		return res, nil

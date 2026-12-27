@@ -51,6 +51,12 @@ func main() {
 		if errors.Is(err, flag.ErrHelp) || ctx.Err() != nil {
 			return
 		}
+		var exit *cliExit
+		if errors.As(err, &exit) {
+			fmt.Fprintln(os.Stderr, "anyusb:", exit.vi)
+			fmt.Fprintln(os.Stderr, "  chi tiết:", exit.err.Error())
+			os.Exit(exit.code)
+		}
 		fmt.Fprintln(os.Stderr, "anyusb:", err)
 		os.Exit(1)
 	}

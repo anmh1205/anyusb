@@ -1056,3 +1056,27 @@ func TestResolvePeerByNamePrefixAndAmbiguity(t *testing.T) {
 		t.Fatalf("ambiguous findPeer = %v, want ErrConflict", err)
 	}
 }
+
+func TestInviteMintReplacesPendingAndFlags(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	host, address := nodeForTest(t, ctx, &testAdapter{}, "127.0.0.1:3240")
+	probe, _ := nodeForTest(t, ctx, &testAdapter{}, "127.0.0.1:3240")
+	first, err := host.newInvite()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.ReplacedPending {
+		t.Fatal("first mint must not report a replaced pending invite")
+	}
+	second, err := host.newInvite()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !second.ReplacedPending {
+		t.Fatal("minting while a pending invite is live must flag replaced_pending")
+	}
+	if _, err := probe.pair(ctx, address, first.Code); !isHTTPStatus(err, http.StatusForbidden) {
+		t.Fatalf("old code must be dead after the second mint: %v", err)
+	}
+}
