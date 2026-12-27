@@ -68,13 +68,29 @@ def package_windows(args, workspace):
     return setup
 
 
-def tar_bytes(tar, name, data, mode=0o644):
+def ensure_parent_dirs(tar, name, seen):
+    path = PurePosixPath(name)
+    for parent in reversed(list(path.parents)[:-1]):
+        parent = parent.as_posix()
+        if parent and parent not in seen:
+            seen.add(parent)
+            entry = tarfile.TarInfo(parent)
+            entry.type = tarfile.DIRTYPE
+            entry.mode = 0o755
+            tar.addfile(entry)
+
+
+def tar_bytes(tar, name, data, mode=0o644, seen=None):
+    if seen is not None:
+        ensure_parent_dirs(tar, name, seen)
     entry = tarfile.TarInfo(name)
     entry.mode, entry.size = mode, len(data)
     tar.addfile(entry, io.BytesIO(data))
 
 
-def tar_source(tar, name, source, mode=0o644):
+def tar_source(tar, name, source, mode=0o644, seen=None):
+    if seen is not None:
+        ensure_parent_dirs(tar, name, seen)
     entry = tarfile.TarInfo(name)
     entry.mode, entry.size = mode, source.stat().st_size
     with source.open("rb") as data:
@@ -99,15 +115,19 @@ def package_ubuntu(args, workspace):
     control = workspace / "control.tar.gz"
     runtime_root = "opt/anyusb/desktop"
     with tarfile.open(data, "w:gz", compresslevel=3) as tar, zipfile.ZipFile(args.linux_electron) as runtime:
+        seen = set()
         for member in runtime.infolist():
             relative = archive_path(member.filename).as_posix()
             if relative == "electron":
                 relative = "anyusb-desktop"
-            entry = tarfile.TarInfo(runtime_root + "/" + relative)
+            name = runtime_root + "/" + relative
+            ensure_parent_dirs(tar, name, seen)
+            entry = tarfile.TarInfo(name)
             mode = member.external_attr >> 16
             entry.mode = (mode & 0o777) or (0o755 if member.is_dir() else 0o644)
             if member.is_dir():
                 entry.type = tarfile.DIRTYPE
+                seen.add(name)
                 tar.addfile(entry)
             elif stat.S_ISLNK(mode):
                 entry.type = tarfile.SYMTYPE
@@ -120,8 +140,24 @@ def package_ubuntu(args, workspace):
                 elif relative == "chrome-sandbox":
                     entry.mode = 0o4755
                 entry.size = member.file_size
+                seen.add(name)
                 with runtime.open(member) as src:
                     tar.addfile(entry, src)
+        for source in sorted((ROOT / "desktop").iterdir()):
+            if source.is_file():
+                tar_source(tar, f"{runtime_root}/resources/app/{source.name}", source, seen=seen)
+        for name in ("anyusbd", "anyusb"):
+            tar_source(tar, f"usr/bin/{name}", ROOT / "dist" / "linux-amd64" / name, 0o755, seen=seen)
+        tar_source(tar, "usr/share/applications/anyusb.desktop", UBUNTU / "anyusb.desktop", seen=seen)
+        tar_source(tar, "usr/share/pixmaps/anyusb.png", ICON, seen=seen)
+        tar_source(tar, "usr/share/polkit-1/actions/io.anyusb.policy", UBUNTU / "anyusb.policy", seen=seen)
+        tar_bytes(tar, "usr/lib/anyusb/open-dashboard", (UBUNTU / "open-dashboard").read_text().encode(), 0o755, seen=seen)
+        tar_source(tar, "usr/share/doc/anyusb/copyright", ROOT / "LICENSE", seen=seen)
+        tar_bytes(tar, "usr/lib/modules-load.d/anyusb.conf", b"usbip-host\nvhci-hcd\n", seen=seen)
+        units = ROOT / "scripts" / "systemd"
+        agent = (units / "anyusbd.service").read_text().replace("/usr/local/bin/anyusbd ", "/usr/bin/anyusbd -usb-only ")
+        tar_bytes(tar, "lib/systemd/system/anyusbd.service", agent.encode(), seen=seen)
+        tar_source(tar, "lib/systemd/system/anyusb-usbipd.service", units / "anyusb-usbipd.service", seen=seen)
         for source in sorted((ROOT / "desktop").iterdir()):
             if source.is_file():
                 tar_source(tar, f"{runtime_root}/resources/app/{source.name}", source)

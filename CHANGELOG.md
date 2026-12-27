@@ -2,10 +2,20 @@
 
 ## Unreleased
 
-- The Windows service now persists its log to `ProgramData\AnyUSB\logs\anyusbd.log`
-  with size-based rotation (5 MB, four backups) so diagnostics survive service
-  restarts instead of vanishing with the console. Linux keeps journald.
-  Covered by `agent/cmd/anyusbd` unit tests and a live service restart.
+- Moved the managed `usbip` lease grant off the host lock: the agent now
+  validates against the reconcile loop's one-second inventory cache and lets
+  the reconcile perform the export, so a lease request can no longer sit
+  behind Windows PnP snapshots while a UI or CLI polls. A cache miss falls
+  back to one authoritative synchronous snapshot with the full policy
+  re-check. The esp path keeps the synchronous export dance because a flash
+  job must own the serial port before it opens it. Found as multi-second
+  lease timeouts during the Windows↔WSL2 cross-platform attach test.
+- The Ubuntu data archive now contains every parent directory entry (the
+  Electron payload lists files without theirs and the package's own paths
+  needed them too), so `dpkg -i` no longer fails on a clean system;
+  verified by a real install into a fresh Ubuntu 24.04 (WSL2) instance.
+- Windows service logs persist with rotation (see 0.2.0 notes below for the
+  first cut; this run verified the live log path end to end).
 
 ## 0.2.0 — 2026-12-26
 
