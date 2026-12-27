@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import io
+import json
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -158,21 +159,6 @@ def package_ubuntu(args, workspace):
         agent = (units / "anyusbd.service").read_text().replace("/usr/local/bin/anyusbd ", "/usr/bin/anyusbd -usb-only ")
         tar_bytes(tar, "lib/systemd/system/anyusbd.service", agent.encode(), seen=seen)
         tar_source(tar, "lib/systemd/system/anyusb-usbipd.service", units / "anyusb-usbipd.service", seen=seen)
-        for source in sorted((ROOT / "desktop").iterdir()):
-            if source.is_file():
-                tar_source(tar, f"{runtime_root}/resources/app/{source.name}", source)
-        for name in ("anyusbd", "anyusb"):
-            tar_source(tar, f"usr/bin/{name}", ROOT / "dist" / "linux-amd64" / name, 0o755)
-        tar_source(tar, "usr/share/applications/anyusb.desktop", UBUNTU / "anyusb.desktop")
-        tar_source(tar, "usr/share/pixmaps/anyusb.png", ICON)
-        tar_source(tar, "usr/share/polkit-1/actions/io.anyusb.policy", UBUNTU / "anyusb.policy")
-        tar_bytes(tar, "usr/lib/anyusb/open-dashboard", (UBUNTU / "open-dashboard").read_text().encode(), 0o755)
-        tar_source(tar, "usr/share/doc/anyusb/copyright", ROOT / "LICENSE")
-        tar_bytes(tar, "usr/lib/modules-load.d/anyusb.conf", b"usbip-host\nvhci-hcd\n")
-        units = ROOT / "scripts" / "systemd"
-        agent = (units / "anyusbd.service").read_text().replace("/usr/local/bin/anyusbd ", "/usr/bin/anyusbd -usb-only ")
-        tar_bytes(tar, "lib/systemd/system/anyusbd.service", agent.encode())
-        tar_source(tar, "lib/systemd/system/anyusb-usbipd.service", units / "anyusb-usbipd.service")
     with tarfile.open(control, "w:gz") as tar:
         fields = f"""Package: anyusb
 Version: {args.version}
@@ -201,7 +187,8 @@ def main():
     for name in ("checksums", "windows-electron", "linux-electron", "makensis"):
         parser.add_argument("--" + name, type=lambda v: Path(v).resolve(), required=True)
     parser.add_argument("--output", type=lambda v: Path(v).resolve(), default=ROOT / "dist" / "desktop")
-    parser.add_argument("--version", default="0.2.0")
+    parser.add_argument("--version", default=json.loads((ROOT / "desktop" / "package.json").read_text())["version"],
+                        help="defaults to the version in desktop/package.json, the same source the Go builds inject")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version):
         parser.error("version must be major.minor.patch")
