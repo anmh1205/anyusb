@@ -283,7 +283,7 @@ func TestTailscaleCheckStates(t *testing.T) {
 		{"ready", "ready", nil, true, "tunnel adapter holds a 100.64/10 address"},
 		{"no-address", "no-address", nil, false, "adapter holds only an autoconfiguration"},
 		{"absent", "absent", nil, true, "Tailscale adapter not present"},
-		{"query-failed", "", errors.New("timeout"), true, "could not query the Tailscale adapter"},
+		{"query-failed", "", errors.New("timeout"), false, "could not query the Tailscale adapter"},
 	}
 	for _, item := range cases {
 		got := tailscaleCheck(item.output, item.err)

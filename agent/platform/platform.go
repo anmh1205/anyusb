@@ -78,6 +78,10 @@ type Import struct {
 	Functions   []USBFunction  `json:"functions,omitempty"`
 	Bindings    []LocalBinding `json:"local_bindings,omitempty"`
 	SerialPorts []string       `json:"serial_ports,omitempty"`
+	// BindingError explains why the import carries no OS bindings or
+	// readiness (for example the PnP inventory probe failed) instead of
+	// silently showing an attached device with no ports.
+	BindingError string `json:"binding_error,omitempty"`
 }
 
 type HotplugEvent struct {
