@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Remote monitor (the "look through the peers" layer): the peer plane now
+  exposes the agent's doctor verdict (`GET /v1/doctor`) and its service log
+  tail (`GET /v1/log-tail`, last 400 lines / 64 KiB, injected by the anyusbd
+  process; console-only agents answer 501 with an explanation). The local
+  API forwards both under `/v1/mesh/peers/{peer}/…`, the CLI grows
+  `anyusb remote health <peer>` and `anyusb remote log <peer> [--lines N]`
+  (plus `remote list` as the explicit form of `list --peer`), and the web UI
+  adds a "Giám sát máy kia" block with a remote doctor run and log viewer.
+  The peer channel stays the paired TLS identity; no new port or credential.
+  The serial data tap on the host side is documented as phase 2 in
+  `docs/remote-monitor.md` (decision recorded, not implemented).
+- Verified end to end without elevation: two local mock instances paired
+  over loopback — mint → pair → share → `remote list` → `remote health`
+  (doctor table of the peer) → attach (state=attached readiness=ready
+  ports=MOCK-COM1) → `remote log` returns the peer's real log lines and
+  its file path → disconnect clean. Label: mock instances, not hardware
+  evidence.
+- Peer API surface documented: `/v1/doctor` and `/v1/log-tail` in
+  `docs/api/openapi.json` with the HealthCheck and LogTail schemas.
+
 - CLI preflight: every control-pipe command now explains the two operator
   mistakes in Vietnamese instead of a raw pipe error — service not
   installed ("Chưa cài dịch vụ AnyUSB trên máy này…", exit code 3, the

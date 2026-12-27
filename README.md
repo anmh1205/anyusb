@@ -43,6 +43,11 @@ anyusb list --peer <PEER>                # thiết bị của máy kia
 anyusb connect --peer <PEER> <DEVICE_ID> --wait 60s
 anyusb list --imports                    # COM/tty mới trên máy này
 
+# 6) Giám sát máy kia (remote monitor):
+anyusb remote health <PEER>              # doctor của máy kia
+anyusb remote log <PEER> --lines 50      # 50 dòng cuối log dịch vụ máy kia
+anyusb remote list <PEER>                # = anyusb list --peer <PEER>
+
 # Ngắt: anyusb disconnect --connection <ID>  rồi  anyusb unshare --managed <DEVICE_ID>
 ```
 
