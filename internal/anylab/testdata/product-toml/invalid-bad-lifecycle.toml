@@ -1,0 +1,24 @@
+schema = "anylab.product/v1"
+
+[product]
+id = "demo-product"
+name = "Demo"
+summary = "A lifecycle value outside the enumeration must be rejected."
+description = "This file uses lifecycle = rc which is not one of the allowed values."
+type = "tool"
+domain = "software"
+availability = "free"
+source = "open_source"
+lifecycle = "rc"
+integration = "standalone"
+platforms = ["web"]
+distribution = ["web"]
+
+[[channels]]
+name = "stable"
+supported = true
+
+[[artifacts]]
+os = "web"
+arch = "web"
+kind = "archive"

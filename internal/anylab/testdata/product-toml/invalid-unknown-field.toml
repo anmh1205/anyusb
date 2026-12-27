@@ -1,0 +1,25 @@
+schema = "anylab.product/v1"
+
+[product]
+id = "demo-product"
+name = "Demo"
+summary = "Unknown top-level fields must be rejected."
+description = "This file carries a key the schema does not know about and must fail validation."
+type = "tool"
+domain = "software"
+availability = "free"
+source = "open_source"
+lifecycle = "stable"
+integration = "standalone"
+platforms = ["web"]
+distribution = ["web"]
+logo_url = "https://example.invalid/logo.svg"
+
+[[channels]]
+name = "stable"
+supported = true
+
+[[artifacts]]
+os = "web"
+arch = "web"
+kind = "archive"

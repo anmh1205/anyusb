@@ -1,0 +1,35 @@
+schema = "anylab.product/v1"
+
+[product]
+id = "widock"
+name = "WiDock"
+summary = "Wireless debugging dock for embedded work."
+description = "WiDock pairs two debug probes over Wi-Fi so a target can be flashed and debugged without a cable."
+type = "hardware"
+domain = "embedded"
+availability = "paid"
+source = "proprietary"
+lifecycle = "beta"
+integration = "compatible"
+platforms = ["windows", "linux", "macos", "embedded"]
+distribution = ["download", "physical"]
+repo = "https://github.com/anylabvn/widock"
+x-notes = "Pairing is done on-device with the USER button; the platform never gates pairing."
+
+[[channels]]
+name = "stable"
+supported = true
+
+[[channels]]
+name = "beta"
+supported = true
+
+[[artifacts]]
+os = "embedded"
+arch = "xtensa"
+kind = "firmware"
+
+[[artifacts]]
+os = "windows"
+arch = "amd64"
+kind = "portable"

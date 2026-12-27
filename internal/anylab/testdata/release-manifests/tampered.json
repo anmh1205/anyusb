@@ -1,0 +1,44 @@
+{
+  "schema": "anylab.release/v1",
+  "signature": "2tOlSc2IFSOwHqPJjefyGrjJoHgWtJ0GJN/N/j+vTH99Pbgumw3jox8hcp8cp+UlE8dSInUFWTXcJwRxtuVfgA==",
+  "release": {
+    "id": "rel_01JRXK8M9Q2WB6N4G1Y3Z5A7CN",
+    "product": "unlab",
+    "version": "0.5.0",
+    "channel": "stable",
+    "created_at": "2026-12-26T08:00:00Z",
+    "published_at": "2026-12-26T09:00:00Z",
+    "changelog": "### Added\n- Co-simulation timeline export\n",
+    "compatibility": {
+      "min_client_version": "0.4.0"
+    },
+    "dependencies": [
+      {
+        "product": "unbrick",
+        "version": "^0.3.0"
+      }
+    ],
+    "artifacts": [
+      {
+        "id": "art_01JRXK8M9Q2WB6N4G1Y3Z5A7CO",
+        "os": "windows",
+        "arch": "amd64",
+        "kind": "installer",
+        "target": null,
+        "size": 496,
+        "sha256": "fb4d29046af3ed492c9aee5e85026a8c74be39fa9821df036788134ae44a118b",
+        "url": "https://dl.anylab.vn/unlab/0.5.0/unlab-0.5.0-windows-amd64.exe",
+        "signature": "UoZ2IAR2eEP7NLFYLRrFfjmKebxB0V4xSUkosOjXC3ddTDKiCxHy6y705OwPEjU/AHnKZIBIhg0JhnAJorfIDQ==",
+        "signing": {
+          "alg": "Ed25519",
+          "key_id": "anylab-test-1"
+        }
+      }
+    ],
+    "status": "published",
+    "signing": {
+      "alg": "Ed25519",
+      "key_id": "anylab-test-1"
+    }
+  }
+}

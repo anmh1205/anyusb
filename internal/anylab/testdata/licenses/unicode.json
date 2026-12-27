@@ -1,0 +1,32 @@
+{
+  "schema": "anylab.license/v1",
+  "signature": "gl0Uqrq29EZf7FThd+mXyQIr4Tlgg3bVc9RUJPnAGPxpCRQ1AN3UD/bVluwJYf4CQVlCS6C2jjVmzOc5q6gnDA==",
+  "license": {
+    "id": "lic_01JRXK8M9Q2WB6N4G1Y3Z5A7CL",
+    "product": "unlab",
+    "plan": "pro",
+    "subject": {
+      "type": "account",
+      "id": "user_01JRXK8M9Q2WB6N4G1Y3Z5A7CE"
+    },
+    "issued_at": "2026-12-01T00:00:00Z",
+    "not_before": null,
+    "expires_at": null,
+    "grace_days": 0,
+    "seat_limit": 3,
+    "entitlements": [
+      {
+        "code": "unlab.sim.nodes",
+        "limit": 64
+      }
+    ],
+    "options": {
+      "offline_activation": true
+    },
+    "signing": {
+      "alg": "Ed25519",
+      "key_id": "anylab-test-1"
+    },
+    "note": "Được cấp cho Phòng thí nghiệm — anylab ✓ 〗"
+  }
+}
