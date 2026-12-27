@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The service records its own health in the rotating log: a background loop
+  runs the adapter's doctor suite every five minutes and logs only state
+  changes (first pass logs the full verdict, later lines appear when a check
+  flips, optional checks are never logged). This gives operators a failure
+  history in the log itself — for example the exact moment the Tailscale
+  adapter loses its address — instead of only a point-in-time doctor run.
+
 - The web UI also translates HTTP status fallbacks ("Gateway Timeout",
   "Service Unavailable", "Bad Gateway", "Forbidden", "Unauthorized",
   "Not Found") into Vietnamese sentences instead of raw English statuses.
