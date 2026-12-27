@@ -180,3 +180,20 @@ func TestManagedFlexibleFlagsAndHumanFormatting(t *testing.T) {
 		t.Fatalf("human peers table = %q (handled=%v err=%v)", peersOut.String(), handled, err)
 	}
 }
+
+func TestDoctorStatusLabel(t *testing.T) {
+	cases := []struct {
+		name  string
+		check platform.Check
+		want  string
+	}{
+		{"passing", platform.Check{Name: "c", OK: true}, "OK"},
+		{"optional failing", platform.Check{Name: "c", Optional: true}, "OPTIONAL"},
+		{"mandatory failing", platform.Check{Name: "c"}, "FAIL"},
+	}
+	for _, item := range cases {
+		if got := doctorStatus(item.check); got != item.want {
+			t.Errorf("%s: doctorStatus = %q, want %q", item.name, got, item.want)
+		}
+	}
+}

@@ -139,13 +139,7 @@ func runCLI(ctx context.Context, args []string, output io.Writer) error {
 			return result(checks, "", err)
 		}
 		return printTable(output, []string{"CHECK", "STATUS", "DETAIL"}, checks, func(check platform.Check) []string {
-			status := "CHECK"
-			if check.OK {
-				status = "OK"
-			} else if check.Optional {
-				status = "OPTIONAL"
-			}
-			return []string{check.Name, status, check.Detail}
+			return []string{check.Name, doctorStatus(check), check.Detail}
 		})
 	case "diagnostics":
 		if len(args) != 0 {

@@ -41,6 +41,21 @@ type managedWaitOptions struct {
 
 func peerPath(peer string) string { return meshPath + "/peers/" + url.PathEscape(peer) }
 
+// doctorStatus renders one doctor check's status column: OK when it passes,
+// OPTIONAL when a failing check is only a note, FAIL when a mandatory check
+// fails — the case an operator must see. The doctor and remote health tables
+// share it so both surfaces label the same verdict the same way.
+func doctorStatus(check platform.Check) string {
+	switch {
+	case check.OK:
+		return "OK"
+	case check.Optional:
+		return "OPTIONAL"
+	default:
+		return "FAIL"
+	}
+}
+
 func managedCLI(ctx context.Context, c client, command string, args []string, out io.Writer, jsonOutput bool) (bool, error) {
 	method, path, message := http.MethodGet, "", ""
 	var body any

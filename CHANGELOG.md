@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- CLI doctor tables (both `anyusb doctor` and `anyusb remote health`) label a
+  failed mandatory check FAIL instead of the meaningless CHECK; the two
+  tables now share one status renderer. The console-only log-tail error is
+  Vietnamese like every other operator-facing message.
 - The client now reattaches the import after its tunnel dies: when the
   relay reports the tunnel ended, the next maintenance pass detaches every
   import that dialed through that lease's listener and attaches a fresh one,
