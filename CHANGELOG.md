@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `scripts/release.ps1` builds every supported target, packages the archives
+  the updater consumes (`anyusb-vX.Y.Z-<os>-<arch>.zip` with the two binaries
+  and the Windows installer script, `.tar.gz` on Linux, plus
+  `checksums.txt`), and creates a draft GitHub release with `gh`; verified
+  locally end to end with `-NoUpload` (all four archives + checksums built
+  and the version injection confirmed inside the built binary).
+
 - Pairing invite codes now stay valid for five minutes instead of two,
   because pairing two machines over Tailscale needs one elevated prompt on
   each side and the old window expired while the second machine waited for
