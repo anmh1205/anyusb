@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The Windows service now persists its log to `ProgramData\AnyUSB\logs\anyusbd.log`
+  with size-based rotation (5 MB, four backups) so diagnostics survive service
+  restarts instead of vanishing with the console. Linux keeps journald.
+  Covered by `agent/cmd/anyusbd` unit tests and a live service restart.
+
 ## 0.2.0 — 2026-12-26
 
 - Fixed the Windows `-Upgrade` path of `scripts/install-windows.ps1`: the
