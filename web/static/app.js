@@ -29,6 +29,42 @@ if (/^[a-f0-9]{64}$/.test(fragment)) {
 }
 const token = sessionStorage.getItem("anyusb-token") || "";
 
+// Backend diagnostics and native tool names stay in English (see AGENTS.md);
+// only user-facing sentences are translated here.
+const viErrorPatterns = [
+  [/failed to fetch|networkerror/i, "Không liên lạc được dịch vụ AnyUSB trên máy này; bấm Làm mới để thử lại."],
+  [/device is absent or its current USB identity was not shared/i,
+    "Thiết bị đã rút khỏi máy chia sẻ hoặc định dạng USB hiện tại chưa được chia sẻ; bấm Làm mới."],
+  [/device has an active lease|leased to /i, "Thiết bị đang được máy khác giữ quyền sử dụng."],
+  [/lease was force-released/i, "Quyền giữ thiết bị vừa bị buộc giải phóng; đợi vài giây rồi thử lại."],
+  [/detach the current import first/i, "Cổng ảo này đang gắn một thiết bị khác; hãy ngắt kết nối hiện tại trước."],
+  [/requires explicit risk acceptance/i, "Thiết bị này cần xác nhận rủi ro trước khi kết nối."],
+  [/device changed while preparing|device state changed while/i,
+    "Trạng thái thiết bị vừa thay đổi; bấm Làm mới rồi thử lại."],
+  [/set the peer address first/i, "Chưa đặt địa chỉ cho máy kia; bấm Đổi địa chỉ để nhập IP hoặc host:port."],
+  [/outside the whole-device share boundary/i, "Thiết bị này không thể chia sẻ nguyên khối (không phải đầu nối nguyên bộ)."],
+  [/an ESP operation is running/i, "Chip ESP đang bận một tác vụ nạp/xóa; đợi tác vụ xong rồi thử lại."],
+  [/select a current host serial port/i, "Thiết bị chưa xuất hiện cổng COM/tty; đợi vài giây rồi thử lại."],
+  [/is missing from PATH/i, "Máy này chưa cài công cụ gốc cho thiết bị; cài công cụ rồi thử lại."],
+  [/release the import for /i, "Máy kia vẫn đang dùng thiết bị; hãy ngắt kết nối phía máy kia trước khi bỏ chia sẻ."],
+  [/baud rate must be between/i, "Baud không hợp lệ (300–4.000.000)."],
+  [/exceeds flash size/i, "File vượt quá dung lượng flash của chip."],
+  [/local web UI is disabled/i, "Giao diện web nội bộ đã bị tắt trong cấu hình dịch vụ."],
+  [/not paired|unknown peer|does not match the pairing|has no certificate/i,
+    "Hai máy chưa ghép cặp hoặc ghép cặp không còn hợp lệ; hãy ghép cặp lại."],
+  [/multiple peers match|multiple devices match/i, "Có nhiều thiết bị hoặc máy trùng tên; chọn lại mục cụ thể."],
+  [/must use a loopback address/i, "Cấu hình sai: địa chỉ backend USB/IP phải là loopback."],
+  [/job history is full/i, "Hàng đợi tác vụ đã đầy; thử lại sau ít phút."],
+];
+
+function viError(text) {
+  if (!text) return "";
+  for (const [pattern, vi] of viErrorPatterns) {
+    if (pattern.test(text)) return vi;
+  }
+  return text;
+}
+
 async function api(path, method = "GET", data) {
   const headers = { Authorization: "Bearer " + token };
   if (data !== undefined) {
@@ -63,7 +99,12 @@ async function api(path, method = "GET", data) {
     err.localAuth = localAuth;
     throw err;
   }
-  if (!response.ok) throw new Error(value.message || response.statusText);
+  if (!response.ok) {
+    const err = new Error(viError(value.message || response.statusText));
+    err.code = value.code || "";
+    err.raw = value.message || response.statusText;
+    throw err;
+  }
   return value;
 }
 
@@ -97,7 +138,7 @@ function action(fn) {
     try {
       await fn();
     } catch (err) {
-      status("notice", err.message, true);
+      status("notice", viError(err.message), true);
     } finally {
       if (control?.tagName === "BUTTON") control.disabled = false;
     }
@@ -599,13 +640,13 @@ async function refreshRemote() {
         const result = await api(mesh + "/connections/" + enc(current.id) + "/probe", "POST", { profile: probeProfile });
         const detail = result.ok
           ? profileLabels[probeProfile] + " đã nhận đúng serial " + (result.serial || "")
-          : (result.error || "Công cụ gốc chưa xác nhận đúng thiết bị.");
+          : viError(result.error || "Công cụ gốc chưa xác nhận đúng thiết bị.");
         status("notice", detail, !result.ok, { sticky: true });
       }));
     }
 
     if (riskText(device)) notes.push(el("p", riskText(device), "meta"));
-    if (current?.error) notes.push(el("p", current.error, "link-error"));
+    if (current?.error) notes.push(el("p", viError(current.error), "link-error"));
 
     const hasTech = current || bindings.length;
     if (hasTech) {
