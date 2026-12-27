@@ -48,10 +48,18 @@ const (
 	usbipCmdSubmit = 0x00000001
 	usbipCmdReturn = 0x00000003
 
-	// usbip_header: basic block (5 u32) + submit block (7 u32 incl. setup as
-	// 2 u32) = 48 bytes; the return block is basic + 5 u32 = 40 bytes.
+	// usbip wire layout (drivers/usb/usbip/usbip_common.h): the basic block
+	// is 5 u32 (command@0, seqnum@4, devid@8, direction@12, ep@16); the
+	// submit block is 5 u32 + setup (48 bytes total) and the ret_submit
+	// block is status@20, actual_length@24, start_frame@28,
+	// number_of_packets@32, error_count@36 (40 bytes total). Payload bytes
+	// follow a submit header only for OUT transfers and a return header
+	// only for IN transfers.
 	usbipSubmitHeader = 48
 	usbipReturnHeader = 40
+
+	usbipDirOut = 0
+	usbipDirIn  = 1
 
 	usbipMaxPayload = 16 << 20
 
@@ -96,6 +104,9 @@ func (d *tapDecoder) feed(direction string, chunk []byte, at time.Time) []TapFra
 		if command != usbipCmdSubmit && command != usbipCmdReturn {
 			return fallback()
 		}
+		// The wire carries no payload for an IN submit or an OUT return;
+		// reading the length field blindly would misframe the stream.
+		wireDirection := binary.BigEndian.Uint32(d.carry[12:16])
 		var header, payload int
 		var note string
 		if command == usbipCmdSubmit {
@@ -103,13 +114,19 @@ func (d *tapDecoder) feed(direction string, chunk []byte, at time.Time) []TapFra
 				break
 			}
 			header, note = usbipSubmitHeader, tapNoteURBSubmit
-			payload = int(binary.BigEndian.Uint32(d.carry[24:28]))
+			payload = 0
+			if wireDirection == usbipDirOut {
+				payload = int(binary.BigEndian.Uint32(d.carry[24:28]))
+			}
 		} else {
 			if len(d.carry) < usbipReturnHeader {
 				break
 			}
 			header, note = usbipReturnHeader, tapNoteURBReturn
-			payload = int(binary.BigEndian.Uint32(d.carry[36:40]))
+			payload = 0
+			if wireDirection == usbipDirIn {
+				payload = int(binary.BigEndian.Uint32(d.carry[24:28]))
+			}
 		}
 		endpoint := int(binary.BigEndian.Uint32(d.carry[16:20]))
 		if payload < 0 || payload > usbipMaxPayload {

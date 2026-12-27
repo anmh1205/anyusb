@@ -783,24 +783,49 @@ async function fetchMetrics() {
   const devices = $("metrics-devices");
   const peers = $("metrics-peers");
   if (summary.days.length) {
-    const rows = summary.days.map(d =>
-      "<tr><td>" + d.date + "</td><td>" + d.attach + "</td><td>" + d.reattach + "</td><td>" + d.disconnect + "</td></tr>").join("");
-    days.innerHTML = '<table class="metrics-table"><thead><tr><th>Ngày</th><th>Gắn mới</th><th>Gắn lại</th><th>Ngắt</th></tr></thead><tbody>' + rows + "</tbody></table>";
+    const table = document.createElement("table");
+    table.className = "metrics-table";
+    const head = el("tr");
+    for (const title of ["Ngày", "Gắn mới", "Gắn lại", "Ngắt"]) head.append(el("th", title));
+    const headRow = el("thead");
+    headRow.append(head);
+    const body = el("tbody");
+    for (const d of summary.days) {
+      const row = el("tr");
+      row.append(el("td", d.date), el("td", String(d.attach)), el("td", String(d.reattach)), el("td", String(d.disconnect)));
+      body.append(row);
+    }
+    table.append(headRow, body);
+    days.replaceChildren(table);
   } else {
     days.textContent = "Chưa có lượt gắn nào được ghi.";
   }
   const deviceLabel = id => {
     const known = state.devices.find(d => d.id === id) || state.shares.find(d => d.id === id);
-    return known?.name || peerName(id);
+    return known ? label(known) : id;
   };
-  const deviceRows = (summary.hot_devices || []).map(d =>
-    "<li>" + deviceLabel(d.device) + " — " + (d.attach + d.reattach) + " lượt gắn, tổng "
-      + Math.round(d.attached_seconds / 60) + " phút gắn</li>").join("");
-  devices.innerHTML = deviceRows ? "<p class=\"meta\">Thiết bị hoạt động nhiều nhất:</p><ul>" + deviceRows + "</ul>" : "";
-  const peerRows = (summary.peers || []).map(p =>
-    "<li>" + peerName(p.peer) + " — " + p.leases + " lượt thuê, tổng "
-      + Math.round(p.lease_seconds / 60) + " phút dùng thiết bị</li>").join("");
-  peers.innerHTML = peerRows ? "<p class=\"meta\">Máy đã ghép cặp dùng thiết bị:</p><ul>" + peerRows + "</ul>" : "";
+  const deviceList = el("ul");
+  for (const d of summary.hot_devices || []) {
+    const row = el("li");
+    row.append(el("strong", deviceLabel(d.device)), ` — ${d.attach + d.reattach} lượt gắn, tổng ${Math.round(d.attached_seconds / 60)} phút gắn`);
+    deviceList.append(row);
+  }
+  if (deviceList.children.length) {
+    devices.replaceChildren(el("p", "Thiết bị hoạt động nhiều nhất:", "meta"), deviceList);
+  } else {
+    devices.replaceChildren();
+  }
+  const peerList = el("ul");
+  for (const p of summary.peers || []) {
+    const row = el("li");
+    row.append(el("strong", peerName(p.peer)), ` — ${p.leases} lượt thuê, tổng ${Math.round(p.lease_seconds / 60)} phút dùng thiết bị`);
+    peerList.append(row);
+  }
+  if (peerList.children.length) {
+    peers.replaceChildren(el("p", "Máy đã ghép cặp dùng thiết bị:", "meta"), peerList);
+  } else {
+    peers.replaceChildren();
+  }
 }
 
 let tapSocket = null;

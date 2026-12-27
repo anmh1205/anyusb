@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+- Fixed a service crash in the ESP connect retry loop: when a reset failed
+  and the reopen of the serial port also failed, the next attempt dereferenced
+  a nil port and panicked the whole agent. A gone port now ends the retry
+  loop with the reopen error instead.
+- Fixed the Windows update apply order: the service is stopped before the
+  first binary copy and started again after the last one lands — the running
+  executable's image is locked, so the old copy-then-restart order failed on
+  a standard install. A locked destination now parks the old file as
+  `<name>.previous` instead of failing (the updater replaces its own running
+  binary that way), and elevation is refused before the download starts
+  instead of after it.
+- Fixed the remote serial tap's USB/IP framing: the return-header payload
+  length was read at the error_count offset (36) instead of actual_length
+  (24), and payloads were counted for IN submits and OUT returns, which the
+  wire does not carry. The decoder now follows the kernel layout, so real
+  vhci streams decode as URB frames instead of falling back to raw after the
+  first return; the test vectors pin the kernel layout.
+- Fixed peer lease seconds disappearing from the metrics panel: every lease
+  ending path publishes after the lease is marked closing, which hid the
+  owner from the recorder. The `released` event now publishes while the
+  lease is still in the map.
+- The metrics panel renders with DOM nodes instead of innerHTML string
+  concatenation, so a paired peer's self-chosen name cannot inject HTML into
+  the dashboard, and hot-device rows show the device's product label instead
+  of a nonexistent `name` field.
+- Websocket control commands (`watch`, `tap`, `monitor`, ESP job logs) now
+  share the exit-code preflight: a missing service exits 3 with the
+  Vietnamese guidance and a non-elevated client exits 4, like every other
+  control-pipe command.
+- The Ubuntu data archive no longer lists every desktop entry twice (a
+  copy-pasted block re-added the same tar entries), and the desktop packager
+  takes its version from desktop/package.json by default.
+
 - Usage metrics for the dashboard: the agent now accumulates real usage
   counters from its own event stream — device attach/reattach/disconnect
   counts per local day, how long each device stayed attached, and

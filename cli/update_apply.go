@@ -177,6 +177,14 @@ func applyUpdate(ctx context.Context, workDir string, binaryNames []string) erro
 	if !elevated {
 		return errNotElevated
 	}
+	// Windows keeps the image of a running executable locked, so the service
+	// binary must be stopped before the first copy starts; the service comes
+	// back up after the last copy landed.
+	if runtime.GOOS == "windows" {
+		if err := stopService(ctx, "anyusbd"); err != nil {
+			return err
+		}
+	}
 	for _, name := range binaryNames {
 		source := filepath.Join(workDir, name)
 		destination := filepath.Join(installDirectory(), name)
@@ -199,7 +207,7 @@ func applyUpdate(ctx context.Context, workDir string, binaryNames []string) erro
 		}
 	}
 	if runtime.GOOS == "windows" {
-		return restartService(ctx, "anyusbd")
+		return startService(ctx, "anyusbd")
 	}
 	cmd := exec.CommandContext(ctx, "systemctl", "restart", "anyusbd.service", "anyusb-usbipd.service")
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
@@ -221,6 +229,13 @@ func installDirectory() string {
 // checksums.txt, verifies the archive hash, extracts the two binaries into a
 // temp directory, and replaces the installed copies after a service restart.
 func applyLatestRelease(ctx context.Context, report updateReport) (updateReport, error) {
+	// Refuse before downloading: the apply path restarts the local service and
+	// writes to the install directory, which needs elevation anyway.
+	if elevated, err := currentIsElevated(); err != nil {
+		return report, err
+	} else if !elevated {
+		return report, errNotElevated
+	}
 	info, err := fetchLatestRelease(ctx, nil)
 	if err != nil {
 		return report, err
@@ -340,7 +355,16 @@ func copyFile(source, destination string) error {
 	if err := os.Chmod(destination, 0o666); err != nil && !os.IsNotExist(err) {
 		// A read-only destination blocks the replace; clear it and retry below.
 	}
-	if err := os.WriteFile(destination, data, mode); err != nil {
+	err = os.WriteFile(destination, data, mode)
+	if err != nil && isReplaceLockedFile(err) {
+		// Windows keeps the image of a running executable locked, so the
+		// updater cannot write over its own binary — but renaming it away
+		// is allowed. Park the old file, then write the fresh copy.
+		if renameErr := os.Rename(destination, destination+".previous"); renameErr == nil {
+			err = os.WriteFile(destination, data, mode)
+		}
+	}
+	if err != nil {
 		return err
 	}
 	return os.Chmod(destination, mode)

@@ -679,6 +679,9 @@ func openSocket(ctx context.Context, c client, path string) (*websocket.Conn, er
 		if res != nil {
 			return nil, fmt.Errorf("agent stream returned %s: %w", res.Status, err)
 		}
+		if exit := classifyPipeError(err); exit != nil {
+			return nil, exit
+		}
 		return nil, err
 	}
 	ws.SetReadLimit(4 << 20)

@@ -778,8 +778,10 @@ func (n *Node) reconcile() {
 				closingUnexports = append(closingUnexports, closingTarget{id: id, busID: d.BusID, gen: le.Generation})
 				continue
 			}
-			delete(n.leases, id)
+			// Publish while the lease is still in the map so the metrics
+			// recorder can attribute the lease seconds to its owner.
 			n.publishLocked("released", id)
+			delete(n.leases, id)
 			continue
 		}
 		if !approved || !platform.SameIncarnation(d, le.device) || !d.Exported {

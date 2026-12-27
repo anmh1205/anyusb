@@ -235,6 +235,11 @@ func (l *espLoader) connectAndDetect(ctx context.Context, before, requestedChip 
 		} else {
 			lastErr = err
 		}
+		if l.port == nil {
+			// The port is gone and the last reopen failed; further attempts
+			// cannot help.
+			break
+		}
 	}
 	if lastErr != nil {
 		return fmt.Errorf("failed to connect to ESP target on %s: %w", l.portName, lastErr)
@@ -266,10 +271,15 @@ func (l *espLoader) resetSequence(before, requestedChip string) []string {
 }
 
 func (l *espLoader) attemptConnect(ctx context.Context, strategy, before string) error {
+	if l.port == nil {
+		return fmt.Errorf("serial port %s is gone", l.portName)
+	}
 	if before != "no-reset" {
 		_ = l.port.Flush()
 		if err := l.runReset(strategy); err != nil {
-			_ = l.reopenPort()
+			if rerr := l.reopenPort(); rerr != nil {
+				return fmt.Errorf("reset failed and reopening %s failed: %w", l.portName, rerr)
+			}
 			return err
 		}
 		_ = drainAvailable(l.port)
