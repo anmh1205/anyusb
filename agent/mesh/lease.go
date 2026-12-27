@@ -277,7 +277,151 @@ func (n *Node) acquire(ctx context.Context, owner, id, mode string) (Lease, erro
 	return n.acquireWithPolicy(ctx, owner, id, mode, mode == "esp")
 }
 
+// acquireWithPolicy grants a lease. The usbip fast path validates against the
+// reconcile loop's one-second inventory cache and returns at once; the
+// reconcile loop then performs the export and flips the lease online. This
+// keeps the lease handler off hostMu, where a Windows PnP snapshot can stall
+// it behind every other inventory caller (observed as multi-second lease
+// timeouts when a UI or CLI polls during a connect). The esp path keeps the
+// synchronous export dance because a flash job must own the serial port
+// before it opens it.
 func (n *Node) acquireWithPolicy(ctx context.Context, owner, id, mode string, riskAccepted bool) (Lease, error) {
+	if mode != "usbip" {
+		return n.acquireExporting(ctx, owner, id, mode, riskAccepted)
+	}
+	n.mu.Lock()
+	if _, ok := n.config.Peers[owner]; !ok {
+		n.mu.Unlock()
+		return Lease{}, failure(http.StatusForbidden, "peer has been revoked")
+	}
+	if fence, blocked := n.config.Fences[leaseFenceKey(owner, id)]; blocked && time.Now().Before(fence.Until) {
+		n.mu.Unlock()
+		return Lease{}, withFailureCode("force_release_cooldown", fmt.Errorf("%w: lease was force-released; retry after %s", platform.ErrConflict, fence.Until.Format(time.RFC3339)))
+	}
+	if current := n.leases[id]; current != nil && current.Owner == owner && current.Mode == "usbip" && !current.Closing && current.stopTunnel != nil {
+		n.mu.Unlock()
+		if err := n.supersedeTunnel(ctx, owner, id); err != nil {
+			return Lease{}, err
+		}
+		n.mu.Lock()
+		if _, ok := n.config.Peers[owner]; !ok {
+			n.mu.Unlock()
+			return Lease{}, failure(http.StatusForbidden, "peer has been revoked")
+		}
+		if fence, blocked := n.config.Fences[leaseFenceKey(owner, id)]; blocked && time.Now().Before(fence.Until) {
+			n.mu.Unlock()
+			return Lease{}, withFailureCode("force_release_cooldown", fmt.Errorf("%w: lease was force-released; retry after %s", platform.ErrConflict, fence.Until.Format(time.RFC3339)))
+		}
+		current = n.leases[id]
+	}
+	if current := n.leases[id]; current != nil {
+		if current.Owner == owner && current.Mode == "usbip" && !current.Closing {
+			accepted := current.riskAccepted || riskAccepted
+			if err := validateManagedUSBPolicy(current.device, accepted); err != nil {
+				n.closeLeaseLocked(current)
+				n.mu.Unlock()
+				return Lease{}, err
+			}
+			current.riskAccepted = accepted
+			current.Expires = time.Now().Add(leaseTTL)
+			leaseCopy := current.Lease
+			n.mu.Unlock()
+			return leaseCopy, nil
+		}
+		peer := n.config.Peers[current.Owner]
+		label := peer.Name
+		if label == "" {
+			label = current.Owner
+		}
+		modeLabel := current.Mode
+		n.mu.Unlock()
+		return Lease{}, fmt.Errorf("%w: leased to %s (%s)", platform.ErrConflict, label, modeLabel)
+	}
+	variants := slices.Clone(n.config.Shares[id])
+	var d platform.Device
+	deadline := time.Now().Add(2500 * time.Millisecond)
+	for {
+		d = n.inventory[id]
+		if d.ID != "" && slices.Contains(variants, describe(d)) {
+			break
+		}
+		// The reconcile loop refreshes the inventory every second, so a
+		// freshly shared or hot-plugged device becomes leaseable shortly.
+		// Wait briefly while holding no host lock; a cache miss after that
+		// means the loop has not seen the device (or its saved share no
+		// longer matches), so fall back to one authoritative synchronous
+		// snapshot with the full policy re-check.
+		if time.Now().After(deadline) {
+			n.mu.Unlock()
+			return n.acquireExporting(ctx, owner, id, mode, riskAccepted)
+		}
+		n.mu.Unlock()
+		time.Sleep(100 * time.Millisecond)
+		n.mu.Lock()
+		if _, ok := n.config.Peers[owner]; !ok {
+			n.mu.Unlock()
+			return Lease{}, failure(http.StatusForbidden, "peer has been revoked")
+		}
+		variants = slices.Clone(n.config.Shares[id])
+	}
+	if err := validateManagedUSBPolicy(d, riskAccepted); err != nil {
+		n.mu.Unlock()
+		return Lease{}, err
+	}
+	if n.generations == nil {
+		n.generations = make(map[string]uint64)
+	}
+	generation := n.generations[id] + 1
+	n.generations[id] = generation
+	le := &lease{Lease: Lease{ID: randomID(), Device: id, Owner: owner, Mode: mode, BusID: d.BusID,
+		DeviceInfo: &d, Expires: time.Now().Add(leaseTTL)}, device: d, riskAccepted: riskAccepted}
+	le.Generation = generation
+	n.leases[id] = le
+	n.publishLocked("leased", id)
+	// Give the reconcile loop a moment to export and flip the lease online so
+	// a fresh connect usually returns an online lease, but never wait on the
+	// host lock here.
+	for waited := time.Duration(0); waited < 2*time.Second; waited += 100 * time.Millisecond {
+		if le.Online || le.Closing {
+			break
+		}
+		n.mu.Unlock()
+		time.Sleep(100 * time.Millisecond)
+		n.mu.Lock()
+	}
+	leaseCopy := le.Lease
+	n.mu.Unlock()
+	return leaseCopy, nil
+}
+
+func (n *Node) supersedeTunnel(ctx context.Context, owner, id string) error {
+	n.hostMu.Lock()
+	defer n.hostMu.Unlock()
+	n.mu.Lock()
+	current := n.leases[id]
+	if current == nil || current.Owner != owner || current.stopTunnel == nil {
+		n.mu.Unlock()
+		return nil
+	}
+	stop, done := current.stopTunnel, current.tunnelDone
+	n.mu.Unlock()
+	stop()
+	if done == nil {
+		return nil
+	}
+	timer := time.NewTimer(2 * time.Second)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return nil
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (n *Node) acquireExporting(ctx context.Context, owner, id, mode string, riskAccepted bool) (Lease, error) {
 	n.hostMu.Lock()
 	defer n.hostMu.Unlock()
 	n.mu.Lock()
