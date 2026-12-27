@@ -77,6 +77,12 @@ Kiểm theo thứ tự trên máy **bị gọi tới** (host cắm USB):
    (elevated thay thế: `Restart-Service Tailscale`.)
 4. Test hai chiều: `Test-NetConnection <IP-Tailscale-đối-phương> -Port 47443` trên
    cả host và client. ICMP ping bị chặn là bình thường — chỉ TCP 47443 mới là điểm kiểm.
+5. **Dịch vụ AnyUSB phải thực sự RUNNING trước khi pair** — cẩn thận bẫy thật
+   gặp ngày 27/12: usbipd-win cài sẵn từ trước nên TCP 47443 vẫn "listen True"
+   dù AnyUSB chưa bao giờ cài → mọi lệnh pair trên SERVER chỉ nhận
+   `Access is denied` vào pipe không tồn tại. Kiểm: `sc query anyusbd` kỳ vọng
+   `STATE 4 RUNNING`; nếu `1060` (service không tồn tại) thì chạy lại
+   `scripts/install-windows.ps1` ở mục 1 trước.
 
 ## 3. Kịch bản serial/COM (thiết bị thật khi chủ cắm)
 
