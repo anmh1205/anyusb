@@ -47,6 +47,8 @@ func managedCLI(ctx context.Context, c client, command string, args []string, ou
 	var connectWait time.Duration
 	var connectWaitFor string
 	switch command {
+	case "remote":
+		return remoteCommand(ctx, c, args, out, jsonOutput)
 	case "desktop-url":
 		if len(args) != 0 {
 			return true, fmt.Errorf("usage: anyusb desktop-url")

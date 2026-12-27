@@ -42,7 +42,8 @@ const usage = `Usage: anyusb [-socket PATH] [-json] COMMAND
   doctor
   diagnostics
   version
-  update [--check]`
+  update [--check] [--yes]
+  remote list PEER | remote health PEER | remote log PEER [--lines N]`
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

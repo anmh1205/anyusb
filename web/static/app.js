@@ -715,6 +715,10 @@ async function selectPeer(id) {
     $("remote").dataset.snapshot = "";
     $("remote").replaceChildren();
     $("peer-edit-form").hidden = true;
+    $("remote-checks").replaceChildren();
+    $("remote-log").textContent = "";
+    $("remote-monitor").open = false;
+    $("remote-log-box").open = false;
   }
   state.peer = id;
   $("local-section").hidden = Boolean(id);
@@ -738,6 +742,27 @@ async function checkDoctor() {
     // Keep last doctor state if poll failed transiently.
   }
 }
+
+function renderRemoteChecks(checks) {
+  $("remote-checks").replaceChildren(...checks.map(check =>
+    el("li", (check.ok ? "OK" : check.optional ? "Tùy chọn" : "Cần kiểm tra") + " · " + check.name + " · " + check.detail)));
+}
+
+$("remote-doctor-refresh").onclick = action(async () => {
+  if (!state.peer) return;
+  const checks = await api(peerPath(state.peer) + "/doctor");
+  renderRemoteChecks(checks);
+});
+
+$("remote-log-refresh").onclick = action(async () => {
+  if (!state.peer) return;
+  const tail = await api(peerPath(state.peer) + "/log-tail");
+  $("remote-log").textContent = tail.text || "(log trống)";
+});
+
+$("remote-log-box").addEventListener("toggle", () => {
+  if ($("remote-log-box").open && !$("remote-log").textContent) $("remote-log-refresh").click();
+});
 
 async function poll() {
   if (state.polling) return;

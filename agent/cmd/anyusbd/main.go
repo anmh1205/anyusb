@@ -125,6 +125,15 @@ func run(parent context.Context, opt options) error {
 	if err != nil {
 		return err
 	}
+	if opt.devScenario != "" {
+		devLog, err := openAgentLog(opt.data)
+		if err != nil {
+			log.Printf("development log file unavailable: %v", err)
+		} else {
+			defer devLog.Close()
+		}
+	}
+	node.SetLogTail(tailServiceLog)
 	control := core.Options{Mesh: node.LocalHandler(), RawShare: node.RawShare, Diagnostics: func() any { return node.Diagnostics() }}
 	if !opt.usbOnly {
 		if opt.python != "" {
