@@ -161,31 +161,45 @@ func runCLI(ctx context.Context, args []string, output io.Writer) error {
 	case "update":
 		flags := flag.NewFlagSet("update", flag.ContinueOnError)
 		flags.SetOutput(output)
-		checkOnly := flags.Bool("check", true, "check the latest GitHub release (apply flow is not implemented yet)")
+		checkOnly := flags.Bool("check", false, "only compare against the latest GitHub release")
+		confirm := flags.Bool("yes", false, "restart the local service to apply the update")
 		if err := flags.Parse(args); err != nil {
 			return err
 		}
-		if len(flags.Args()) != 0 || !*checkOnly {
-			return fmt.Errorf("usage: anyusb update --check")
+		if len(flags.Args()) != 0 {
+			return fmt.Errorf("usage: anyusb update [--check] [--yes]")
 		}
 		report, err := checkUpdate(ctx)
+		if err != nil {
+			return err
+		}
+		if *checkOnly || !report.Update {
+			if *jsonOutput {
+				return json.NewEncoder(output).Encode(report)
+			}
+			message := "anyusb " + report.Current
+			if report.Latest != "" {
+				message += " · latest release " + report.Latest
+				if report.Update {
+					message += " — update available: " + report.HTMLURL
+				}
+			}
+			if report.Note != "" {
+				message += " (" + report.Note + ")"
+			}
+			return result(report, message, nil)
+		}
+		if !*confirm {
+			return fmt.Errorf("update to %s requires a service restart; run anyusb update --yes from an elevated terminal", report.Latest)
+		}
+		report, err = applyLatestRelease(ctx, report)
 		if err != nil {
 			return err
 		}
 		if *jsonOutput {
 			return json.NewEncoder(output).Encode(report)
 		}
-		message := "anyusb " + report.Current
-		if report.Latest != "" {
-			message += " · latest release " + report.Latest
-			if report.Update {
-				message += " — update available: " + report.HTMLURL
-			}
-		}
-		if report.Note != "" {
-			message += " (" + report.Note + ")"
-		}
-		return result(report, message, nil)
+		return result(report, "updated to "+report.Latest+" and the service restarted", nil)
 	case "watch":
 		if len(args) != 0 {
 			return fmt.Errorf("usage: anyusb watch")

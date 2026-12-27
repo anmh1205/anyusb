@@ -20,8 +20,9 @@ var version = "dev"
 const releaseFeed = "https://api.github.com/repos/anmh1205/anyusb/releases/latest"
 
 type releaseInfo struct {
-	Tag     string `json:"tag_name"`
-	HTMLURL string `json:"html_url"`
+	Tag     string         `json:"tag_name"`
+	HTMLURL string         `json:"html_url"`
+	Assets  []releaseAsset `json:"assets"`
 }
 
 type updateReport struct {
