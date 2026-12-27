@@ -521,6 +521,10 @@ func (a *Adapter) ListImports(ctx context.Context) ([]platform.Import, error) {
 	} else {
 		for i := range imports {
 			imports[i] = platform.FinalizeImport(imports[i])
+			// The import itself is valid; only the binding enrichment is
+			// missing. Say so instead of leaving the operator to wonder why
+			// an attached device has no COM port.
+			imports[i].BindingError = fmt.Sprintf("PnP inventory probe failed, bindings unavailable: %v", pnpErr)
 		}
 	}
 	return imports, nil
@@ -807,7 +811,10 @@ func (a *Adapter) tailscaleCheck(ctx context.Context, powershell string) platfor
 
 func tailscaleCheck(output string, err error) platform.Check {
 	if err != nil {
-		return platform.Check{Name: "Tailscale address", OK: true, Detail: "could not query the Tailscale adapter: " + err.Error()}
+		// A failed probe is not proof the tunnel adapter is ready: the health
+		// loop only logs state flips, so failing open here would hide a real
+		// Tailscale incident that happened to coincide with the query error.
+		return platform.Check{Name: "Tailscale address", OK: false, Detail: "could not query the Tailscale adapter (unverified): " + err.Error()}
 	}
 	switch output {
 	case "ready":
