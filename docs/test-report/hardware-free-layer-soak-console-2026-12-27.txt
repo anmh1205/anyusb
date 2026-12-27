@@ -1,0 +1,10 @@
+# Soak console (trimmed): first drops, last drops, result line
+    soak_test.go:97: soak started: 2h0m0s, burst 65536 B, storm drops every 20–90 s
+    soak_test.go:145: SOAKDROP write: write tcp 127.0.0.1:50456->127.0.0.1:50455: use of closed network connection
+    soak_test.go:170: SOAKVIEW state=attached phase=os_enumeration err="" lastFailure=<nil> stats={UploadBytes:25231440 DownloadBytes:25232546 LastProgress:2026-12-27 11:38:35.7210351 +0700 +07 m=+62.464244401 ReconnectCount:1 LeaseAgeMS:60402 DisconnectReason:eof}
+...  137 drop lines total (each = one storm-caused connection death + clean reattach) ...
+    soak_test.go:145: SOAKDROP write: write tcp 127.0.0.1:52885->127.0.0.1:55665: use of closed network connection
+    soak_test.go:110: SOAK RESULT: uptime 99.7% · bursts 46507 (failed 138) · reattaches 138 · p50 0.59 ms · p95 1.78 ms · p99 17.28 ms · max 31.39 ms · avg 115.64 MB/s
+--- PASS: TestSoakTunnel (7203.05s)
+PASS
+SOAK_EXIT=0
