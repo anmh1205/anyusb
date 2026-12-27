@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -11,16 +12,25 @@ import (
 
 type healthAdapter struct {
 	results [][]platform.Check
+	mu      sync.Mutex
 	calls   int
 }
 
 func (adapter *healthAdapter) Doctor(context.Context) []platform.Check {
+	adapter.mu.Lock()
+	defer adapter.mu.Unlock()
 	index := adapter.calls
 	if index >= len(adapter.results) {
 		index = len(adapter.results) - 1
 	}
 	adapter.calls++
 	return adapter.results[index]
+}
+
+func (adapter *healthAdapter) passCount() int {
+	adapter.mu.Lock()
+	defer adapter.mu.Unlock()
+	return adapter.calls
 }
 
 func (adapter *healthAdapter) run(interval time.Duration, passes int) string {
@@ -33,7 +43,7 @@ func (adapter *healthAdapter) run(interval time.Duration, passes int) string {
 		close(done)
 	}()
 	deadline := time.After(5 * time.Second)
-	for adapter.calls < passes {
+	for adapter.passCount() < passes {
 		select {
 		case <-done:
 			return log.String()

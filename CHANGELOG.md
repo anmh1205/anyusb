@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Test-only fix: the health loop unit test counted doctor passes with an
+  unsynchronized field read from two goroutines; the counter is now
+  mutex-protected so the race detector stays clean.
+
 - The service records its own health in the rotating log: a background loop
   runs the adapter's doctor suite every five minutes and logs only state
   changes (first pass logs the full verdict, later lines appear when a check
