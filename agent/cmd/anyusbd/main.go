@@ -185,6 +185,7 @@ func run(parent context.Context, opt options) error {
 		}
 	}
 	log.Printf("anyusbd %s listening on %s", agentVersion, opt.socket)
+	go healthLoop(ctx, adapter, 5*time.Minute, log.Default().Writer())
 	results := make(chan error, len(servers))
 	for _, svc := range servers {
 		go func() { results <- svc.server.Serve(svc.listener) }()
