@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The local web UI translates the backend's English diagnostics into
+  Vietnamese sentences at the four places an operator actually sees them
+  (HTTP error notices, connection failure details, probe results, and the
+  local read error); unmapped or machine codes still pass through, and the
+  technical detail keeps its original text in the tech-details section.
+  Verified in a real browser against a development instance: mapped strings
+  render in Vietnamese, unmapped errors pass through, and the page has zero
+  console errors.
+
 - The Windows stable device ID now survives agent restarts with a failed
   first PnP read: the per-instance location cache persists to the agent
   state directory (`usbip-locations.json`) and reloads at startup. Observed
