@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Version bumped to 0.2.1 for the next release draft: the tree now carries
+  identity-cache persistence, the lease fast path, the dpkg directory fix,
+  Vietnamese error translation in the UI, the update flow
+  (check + apply), five-minute invites, and the release packaging script.
+
 - `scripts/release.ps1` builds every supported target, packages the archives
   the updater consumes (`anyusb-vX.Y.Z-<os>-<arch>.zip` with the two binaries
   and the Windows installer script, `.tar.gz` on Linux, plus
