@@ -19,8 +19,8 @@ import (
 	"golang.org/x/sys/windows/svc"
 )
 
-func defaultSocket() string                               { return core.DefaultPipe }
-func defaultData() string                                 { return filepath.Join(os.Getenv("ProgramData"), "AnyUSB", "state") }
+func defaultSocket() string { return core.DefaultPipe }
+func defaultData() string   { return filepath.Join(os.Getenv("ProgramData"), "AnyUSB", "state") }
 func nativeAdapter(opt options) (platform.Adapter, error) {
 	return backend.New(opt.usbipd, opt.usbip, filepath.Join(opt.data, "usbip-locations.json"))
 }
@@ -86,10 +86,12 @@ func nativeRun(development bool, run func(context.Context) error) error {
 }
 
 func runService(run func(context.Context) error) error {
-	closer, err := openServiceLog(filepath.Join(os.Getenv("ProgramData"), "AnyUSB", "logs"))
+	logsDir := filepath.Join(os.Getenv("ProgramData"), "AnyUSB", "logs")
+	closer, err := openServiceLog(logsDir)
 	if err != nil {
 		log.Printf("service log file unavailable: %v", err)
 	} else {
+		logTailFile = logPath(logsDir)
 		defer closer.Close()
 	}
 	return svc.Run("anyusbd", serviceHandler{run: run})

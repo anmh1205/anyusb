@@ -423,3 +423,14 @@ summary { cursor: pointer; font-weight: 600; }
   .device-card .actions, .request .actions, .peer-actions { justify-content: flex-start; }
   main { padding: 20px 14px; }
 }
+
+.remote-log {
+  max-height: 240px;
+  overflow: auto;
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.remote-doctor {
+  margin: 8px 0;
+}

@@ -83,6 +83,8 @@ type Node struct {
 	retryPolicy  RetryPolicy
 	generations  map[string]uint64
 	recentEvents []Event
+
+	logTailProvider LogTailProvider
 }
 
 func New(ctx context.Context, adapter platform.Adapter, dir, name, advertised, backend string) (*Node, error) {

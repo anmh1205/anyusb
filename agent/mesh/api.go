@@ -120,6 +120,8 @@ func (n *Node) LocalHandler() http.Handler {
 		return n.probeConnection(r.Context(), r.PathValue("id"), input.Profile)
 	}))
 	mux.HandleFunc("GET /v1/mesh/peers/{peer}/devices", n.forward(false, func(*http.Request) string { return "/v1/shared" }))
+	mux.HandleFunc("GET /v1/mesh/peers/{peer}/doctor", n.forward(false, func(*http.Request) string { return "/v1/doctor" }))
+	mux.HandleFunc("GET /v1/mesh/peers/{peer}/log-tail", n.forward(false, func(*http.Request) string { return "/v1/log-tail" }))
 	mux.HandleFunc("GET /v1/mesh/peers/{peer}/events", n.forward(true, func(*http.Request) string { return "/v1/events" }))
 	mux.HandleFunc("POST /v1/mesh/peers/{peer}/esp/{device}/jobs", n.forward(false, func(r *http.Request) string { return "/v1/esp/" + url.PathEscape(r.PathValue("device")) + "/jobs" }))
 	mux.HandleFunc("GET /v1/mesh/peers/{peer}/esp/{device}/monitor", n.forward(true, func(r *http.Request) string { return "/v1/esp/" + url.PathEscape(r.PathValue("device")) + "/monitor" }))
@@ -190,6 +192,8 @@ func (n *Node) PeerHandler() http.Handler {
 	peer := http.NewServeMux()
 	peer.HandleFunc("GET /v1/shared", output(func(r *http.Request) ([]SharedDevice, error) { return n.shared(r.Context()) }))
 	peer.HandleFunc("GET /v1/events", func(w http.ResponseWriter, r *http.Request) { n.serveEvents(w, r) })
+	peer.HandleFunc("GET /v1/doctor", output(func(r *http.Request) ([]platform.Check, error) { return n.doctorForPeer(r.Context()) }))
+	peer.HandleFunc("GET /v1/log-tail", output(func(r *http.Request) (LogTail, error) { return n.logTailForPeer(r.Context()) }))
 	peer.HandleFunc("POST /v1/leases", output(func(r *http.Request) (Lease, error) {
 		var input struct {
 			Device      string

@@ -151,6 +151,18 @@
         </div>
       </form>
       <div id="remote" class="devices" aria-live="polite"></div>
+      <details class="tech-details" id="remote-monitor">
+        <summary>Giám sát máy kia</summary>
+        <div class="remote-doctor">
+          <button id="remote-doctor-refresh" type="button">Chạy doctor máy kia</button>
+          <ul id="remote-checks"></ul>
+        </div>
+        <details id="remote-log-box">
+          <summary>Xem log máy kia</summary>
+          <button id="remote-log-refresh" type="button">Tải 400 dòng cuối</button>
+          <pre id="remote-log" class="remote-log"></pre>
+        </details>
+      </details>
     </section>
 
     <details class="diagnostics">
