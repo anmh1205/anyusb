@@ -145,8 +145,12 @@ func (n *Node) recordEventMetrics(kind, device string, at time.Time) {
 		}
 		if started, held := m.leasedAt[device]; held {
 			delete(m.leasedAt, device)
-			if peer := n.leaseOwnerLocked(device); peer != "" {
-				m.peerEntry(peer).LeaseSeconds += at.Sub(started).Seconds()
+			// Every ending path (release, TTL expiry, force-release) publishes
+			// after the lease is marked Closing, which hides the owner from
+			// leaseOwnerLocked; read the owner directly so these seconds are
+			// not lost.
+			if le := n.leases[device]; le != nil && le.Owner != "" {
+				m.peerEntry(le.Owner).LeaseSeconds += at.Sub(started).Seconds()
 			}
 		}
 	}
