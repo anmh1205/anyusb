@@ -315,7 +315,10 @@ func TestMockTunnelLossCountsReattachmentBetweenPolls(t *testing.T) {
 		firstPort = views[0].Import.Port
 		return true
 	})
-	requireEventually(t, "mock relay reattached with one reconnect counted", func() bool {
+	// The loss fires 4 s after the backend conn is established and the fresh
+	// import then re-enumerates for 1.4 s; the whole chain brushes the default
+	// 8 s window when the suite runs under load.
+	requireEventuallyWithin(t, "mock relay reattached with one reconnect counted", 15*time.Second, func() bool {
 		views := client.connectionViews()
 		return len(views) == 1 && views[0].Phase == "ready" && views[0].Import.Port != firstPort &&
 			views[0].Stats.ReconnectCount == 1 && views[0].Stats.DisconnectReason != ""
@@ -327,7 +330,15 @@ func TestMockTunnelLossCountsReattachmentBetweenPolls(t *testing.T) {
 
 func requireEventually(t *testing.T, description string, predicate func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(8 * time.Second)
+	requireEventuallyWithin(t, description, 8*time.Second, predicate)
+}
+
+// requireEventuallyWithin is requireEventually with an explicit window for
+// assertions whose setup chain (attach, simulated loss, reattach,
+// re-enumeration) legitimately takes longer than the default under load.
+func requireEventuallyWithin(t *testing.T, description string, within time.Duration, predicate func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(within)
 	for time.Now().Before(deadline) {
 		if predicate() {
 			return
