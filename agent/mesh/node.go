@@ -51,6 +51,7 @@ type config struct {
 	Shares      map[string][]descriptor     `json:"shares"`
 	Connections map[string]connectionIntent `json:"connections,omitempty"`
 	Fences      map[string]LeaseFence       `json:"lease_fences,omitempty"`
+	Taps        map[string]bool             `json:"taps,omitempty"`
 }
 
 const currentStateVersion = 1
@@ -85,6 +86,8 @@ type Node struct {
 	recentEvents []Event
 
 	logTailProvider LogTailProvider
+
+	tapHubs map[string]*tapHub
 }
 
 func New(ctx context.Context, adapter platform.Adapter, dir, name, advertised, backend string) (*Node, error) {

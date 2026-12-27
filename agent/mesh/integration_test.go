@@ -1,6 +1,7 @@
 package mesh
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +21,8 @@ import (
 
 	"github.com/anmh1205/anyusb/agent/platform"
 	platformmock "github.com/anmh1205/anyusb/agent/platform/mock"
+
+	"github.com/coder/websocket"
 )
 
 type testAdapter struct {
@@ -432,6 +436,159 @@ func TestClientReattachesAfterTunnelDrop(t *testing.T) {
 		if view.Device == device && view.Stats.ReconnectCount != 1 {
 			t.Fatalf("reconnect count = %d, want 1", view.Stats.ReconnectCount)
 		}
+	}
+}
+
+// TestRemoteSerialTapEndToEnd closes what phase 1 of the remote monitor
+// left open: the device-owning machine opts in, the attached client's
+// serial traffic streams to a paired watcher over the existing pair TLS
+// channel, and the stream dies with the opt-in. Mock scenarios only — this
+// proves the plumbing, not USB hardware.
+func TestRemoteSerialTapEndToEnd(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	hostAdapter, err := platformmock.New(ctx, "echo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientAdapter, err := platformmock.New(ctx, "basic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientAdapter.EnableSoakDriver()
+	host, endpoint := nodeForTest(t, ctx, hostAdapter, hostAdapter.BackendAddress())
+	client, _ := nodeForTest(t, ctx, clientAdapter, clientAdapter.BackendAddress())
+	const device = "mock-port-1"
+	const busID = "1-1"
+	if err := host.setShared(ctx, device, true); err != nil {
+		t.Fatal(err)
+	}
+	invite, err := host.newInvite()
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer, err := client.pair(ctx, endpoint, invite.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.connect(ctx, peer, device); err != nil {
+		t.Fatal(err)
+	}
+	var importConn net.Conn
+	requireEventually(t, "attach with a live import", func() bool {
+		for _, view := range client.connectionViews() {
+			if view.Device == device && view.State == "attached" && view.Import != nil {
+				if conn := clientAdapter.ConnForSoak(busID); conn != nil {
+					importConn = conn
+					return true
+				}
+			}
+		}
+		return false
+	})
+
+	// Opt-in is refused for unknown devices and starts off.
+	if err := host.setTapEnabled(ctx, "no-such-device", true); err == nil {
+		t.Fatal("enabling the tap for an unshared device must fail")
+	}
+
+	// While disabled, the stream endpoint refuses new watchers. A plain GET
+	// (no upgrade) reaches the same handler and must carry the 403 verdict;
+	// the websocket library's dial error does not expose the status code.
+	disabledTarget := peerURL(peer.Endpoint, "/v1/tap/"+url.PathEscape(device))
+	tapStreamStatus := func() int {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, disabledTarget, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response, err := client.peerClient(peer.ID).Do(request)
+		if err != nil {
+			t.Fatalf("plain GET to the tap stream: %v", err)
+		}
+		defer response.Body.Close()
+		return response.StatusCode
+	}
+	if status := tapStreamStatus(); status != http.StatusForbidden {
+		t.Fatalf("disabled tap must answer 403, got %d", status)
+	}
+
+	if err := host.setTapEnabled(ctx, device, true); err != nil {
+		t.Fatal(err)
+	}
+	if !host.tapEnabled(device) {
+		t.Fatal("tap did not persist its opt-in")
+	}
+	ws, _, err := websocket.Dial(ctx, disabledTarget, &websocket.DialOptions{HTTPClient: client.peerClient(peer.ID)})
+	if err != nil {
+		t.Fatalf("tap stream dial: %v", err)
+	}
+	defer ws.CloseNow()
+	// The test reads the frames itself, so it must not start CloseRead —
+	// that would spawn a competing reader that swallows them.
+	frames := make(chan TapFrame, 64)
+	go func() {
+		for {
+			_, data, err := ws.Read(ctx)
+			if err != nil {
+				close(frames)
+				return
+			}
+			var frame TapFrame
+			if json.Unmarshal(data, &frame) == nil {
+				frames <- frame
+			}
+		}
+	}()
+
+	payload := bytes.Repeat([]byte("anyusb-tap-probe-"), 32) // 544 B
+	echo := make([]byte, len(payload))
+	_ = importConn.SetDeadline(time.Now().Add(10 * time.Second))
+	if _, err := importConn.Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(importConn, echo); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(echo, payload) {
+		t.Fatal("the echo did not round-trip")
+	}
+
+	var sawOut, sawIn bool
+	deadline := time.After(5 * time.Second)
+	for !sawOut || !sawIn {
+		select {
+		case frame, ok := <-frames:
+			if !ok {
+				t.Fatal("tap stream closed while the tunnel was live")
+			}
+			if frame.Note != tapNoteRaw {
+				t.Fatalf("mock traffic must decode raw, got note %q", frame.Note)
+			}
+			switch frame.Direction {
+			case tapDirectionOut:
+				sawOut = bytes.HasPrefix(frame.Bytes, payload[:min(64, len(payload))])
+			case tapDirectionIn:
+				sawIn = bytes.HasPrefix(frame.Bytes, payload[:min(64, len(payload))])
+			}
+		case <-deadline:
+			t.Fatalf("tap frames incomplete: out=%v in=%v", sawOut, sawIn)
+		}
+	}
+
+	// The opt-in kills the stream: disabling closes every watcher.
+	if err := host.setTapEnabled(ctx, device, false); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case _, ok := <-frames:
+		if ok {
+			t.Fatal("watcher channel should close when the tap is disabled")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("disabling the tap did not detach the watcher")
+	}
+	if status := tapStreamStatus(); status != http.StatusForbidden {
+		t.Fatalf("re-dialing after disable must answer 403, got %d", status)
 	}
 }
 

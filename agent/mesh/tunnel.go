@@ -96,7 +96,25 @@ func (n *Node) serveTunnel(w http.ResponseWriter, r *http.Request, owner, token 
 	n.publishLocked(event, le.Device)
 	n.mu.Unlock()
 	go keepaliveLoop(ctx, stop, ws)
-	_ = relay(ctx, tcp, stream)
+	// The serial tap decodes each direction into frames only when a watcher
+	// is attached; with no hub the observer is skipped entirely.
+	tapDecoders := map[string]*tapDecoder{
+		tapDirectionOut: {},
+		tapDirectionIn:  {},
+	}
+	_ = relayWithProgress(ctx, tcp, stream, nil, func(direction string, chunk []byte, at time.Time) {
+		// The relay names its directions upload/download (which side of the
+		// host the pump reads); the tap speaks out/in relative to the device.
+		tapDirection := tapDirectionOut
+		if direction == "download" {
+			tapDirection = tapDirectionIn
+		}
+		decoder := tapDecoders[tapDirection]
+		if decoder == nil {
+			return
+		}
+		n.tapEmit(le.Device, decoder.feed(tapDirection, chunk, at))
+	})
 	n.mu.Lock()
 	if !le.Closing && le.Online {
 		n.publishLocked("lost", le.Device)
@@ -133,12 +151,16 @@ const (
 )
 
 func relay(ctx context.Context, left, right net.Conn) RelayResult {
-	return relayWithProgress(ctx, left, right, nil)
+	return relayWithProgress(ctx, left, right, nil, nil)
 }
 
 type relayProgress func(direction string, count uint64, at time.Time)
 
-func relayWithProgress(ctx context.Context, left, right net.Conn, progress relayProgress) RelayResult {
+// relayTap observes one direction's raw chunks ("out" toward the device,
+// "in" from the device) as they cross the relay; nil means untapped.
+type relayTap func(direction string, chunk []byte, at time.Time)
+
+func relayWithProgress(ctx context.Context, left, right net.Conn, progress relayProgress, tap relayTap) RelayResult {
 	var closeOnce sync.Once
 	stopping := make(chan struct{})
 	closeBoth := func() {
@@ -158,10 +180,10 @@ func relayWithProgress(ctx context.Context, left, right net.Conn, progress relay
 	var lastProgress atomic.Int64
 	done := make(chan relayPumpResult, 2)
 	go func() {
-		done <- relayPump(stopping, right, left, "upload", "local_backend", "peer", &lastProgress, progress)
+		done <- relayPump(stopping, right, left, "upload", "local_backend", "peer", &lastProgress, progress, tap)
 	}()
 	go func() {
-		done <- relayPump(stopping, left, right, "download", "peer", "local_backend", &lastProgress, progress)
+		done <- relayPump(stopping, left, right, "download", "peer", "local_backend", &lastProgress, progress, tap)
 	}()
 	first := <-done
 	closeBoth()
@@ -191,11 +213,14 @@ func relayWithProgress(ctx context.Context, left, right net.Conn, progress relay
 	return result
 }
 
-func relayPump(stopping <-chan struct{}, dst, src net.Conn, direction, source, destination string, lastProgress *atomic.Int64, progress relayProgress) relayPumpResult {
+func relayPump(stopping <-chan struct{}, dst, src net.Conn, direction, source, destination string, lastProgress *atomic.Int64, progress relayProgress, tap relayTap) relayPumpResult {
 	result := relayPumpResult{direction: direction}
 	buffer := make([]byte, relayBufferSize)
 	for {
 		read, err := src.Read(buffer)
+		if read > 0 && tap != nil {
+			tap(direction, buffer[:read], time.Now())
+		}
 		if read > 0 {
 			written := 0
 			for written < read {
@@ -497,7 +522,7 @@ func (n *Node) acceptLocal(ctx context.Context, session *connection, listener ne
 				result := relayWithProgress(tunnelCtx, tcp, websocket.NetConn(tunnelCtx, ws, websocket.MessageBinary),
 					func(direction string, count uint64, at time.Time) {
 						n.recordRelayProgress(session, direction, count, at)
-					})
+					}, nil)
 				n.finishRelay(session, result)
 			}
 		}()

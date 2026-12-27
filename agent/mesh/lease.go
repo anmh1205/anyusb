@@ -49,6 +49,7 @@ type SharedDevice struct {
 	Present bool   `json:"present"`
 	Owner   string `json:"lease_owner,omitempty"`
 	Mode    string `json:"lease_mode,omitempty"`
+	Tap     bool   `json:"tap,omitempty"`
 }
 
 type Event struct {
@@ -215,6 +216,7 @@ func (n *Node) shared(ctx context.Context) ([]SharedDevice, error) {
 		if le := n.leases[id]; le != nil {
 			item.Owner, item.Mode = le.Owner, le.Mode
 		}
+		item.Tap = n.config.Taps[id]
 		result = append(result, item)
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].ID < result[j].ID })
