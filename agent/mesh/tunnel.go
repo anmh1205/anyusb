@@ -548,15 +548,16 @@ func (n *Node) followLease(ctx context.Context, session *connection, client *htt
 	defer ticker.Stop()
 	lastRenewed := time.Now()
 	canAttach := true
+	tunnelEnded := false
 	var imported *platform.Import
 	var fresh bool
 	forceCheck := true
 	readyTicks := 0
 	for {
-		if forceCheck || imported == nil || imported.Readiness != "ready" || readyTicks%2 == 0 {
+		if forceCheck || tunnelEnded || imported == nil || imported.Readiness != "ready" || readyTicks%2 == 0 {
 			n.setConnectionPhaseIfDetached(session, "usbip_attach")
 			var err error
-			imported, fresh, err = n.ensureImport(ctx, address, port, le, canAttach)
+			imported, fresh, err = n.ensureImport(ctx, address, port, le, canAttach, tunnelEnded)
 			if err != nil {
 				return stable, "usbip_attach", err
 			}
@@ -566,6 +567,7 @@ func (n *Node) followLease(ctx context.Context, session *connection, client *htt
 			}
 			n.setConnection(session, state, imported, fresh)
 			forceCheck = false
+			tunnelEnded = false
 		}
 		readyTicks++
 		n.setLeaseAge(session, time.Since(leaseStarted))
@@ -574,6 +576,7 @@ func (n *Node) followLease(ctx context.Context, session *connection, client *htt
 			return stable, "lease", ctx.Err()
 		case <-tunnelWake:
 			forceCheck = true
+			tunnelEnded = true
 			if time.Since(lastRenewed) < 900*time.Millisecond {
 				continue
 			}
@@ -621,7 +624,12 @@ func localTunnel(imported platform.Import, port string) bool {
 	return (imported.RemoteHost == "127.0.0.1" || strings.EqualFold(imported.RemoteHost, "localhost")) && imported.RemotePort == port
 }
 
-func (n *Node) ensureImport(ctx context.Context, address, port string, le Lease, canAttach bool) (*platform.Import, bool, error) {
+// ensureImport reconciles the adapter's imports with the lease. When
+// reattach is set (the tunnel relay ended since the last pass), every import
+// that dialed through this lease's local listener is detached first: its
+// connection died with the tunnel, and keeping it would leave the session
+// "attached" to a dead stream forever.
+func (n *Node) ensureImport(ctx context.Context, address, port string, le Lease, canAttach bool, reattach bool) (*platform.Import, bool, error) {
 	imports, err := n.adapter.ListImports(ctx)
 	if err != nil {
 		return nil, false, err
@@ -630,7 +638,7 @@ func (n *Node) ensureImport(ctx context.Context, address, port string, le Lease,
 		if !localTunnel(imported, port) {
 			continue
 		}
-		if le.Online && imported.RemoteBusID == le.BusID {
+		if !reattach && le.Online && imported.RemoteBusID == le.BusID {
 			return &imported, false, nil
 		}
 		if err := n.adapter.Detach(ctx, imported.Port); err != nil {

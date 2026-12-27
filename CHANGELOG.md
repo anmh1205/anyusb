@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The client now reattaches the import after its tunnel dies: when the
+  relay reports the tunnel ended, the next maintenance pass detaches every
+  import that dialed through that lease's listener and attaches a fresh one,
+  instead of keeping the dead connection and reporting "attached" forever.
+  Found by the tunnel soak — reattach storms recovered uptime from 69% to
+  99.6% in a 2-minute echo-storm run; regression test
+  `TestClientReattachesAfterTunnelDrop` pins the contract.
 - Tunnel relay teardown is deterministic on Windows: when one pump finishes
   (peer close, EOF, or cancellation) the relay now closes BOTH connections
   instead of deadline-tricking them — a pump parked in a deadline-less read

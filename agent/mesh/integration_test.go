@@ -337,6 +337,93 @@ func requireEventually(t *testing.T, description string, predicate func() bool) 
 	t.Fatal("timed out:", description)
 }
 
+// TestClientReattachesAfterTunnelDrop pins the reconnect contract: when the
+// tunnel behind an import dies, the client must detach the dead import and
+// attach a fresh one on the same lease — not keep reporting "attached" on a
+// stream that can no longer carry bytes.
+func TestClientReattachesAfterTunnelDrop(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	hostAdapter, err := platformmock.New(ctx, "echo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientAdapter, err := platformmock.New(ctx, "basic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientAdapter.EnableSoakDriver()
+	host, endpoint := nodeForTest(t, ctx, hostAdapter, hostAdapter.BackendAddress())
+	client, _ := nodeForTest(t, ctx, clientAdapter, clientAdapter.BackendAddress())
+	const device = "mock-port-1"
+	const busID = "1-1"
+	if err := host.setShared(ctx, device, true); err != nil {
+		t.Fatal(err)
+	}
+	invite, err := host.newInvite()
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer, err := client.pair(ctx, endpoint, invite.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.connect(ctx, peer, device); err != nil {
+		t.Fatal(err)
+	}
+	var first net.Conn
+	requireEventually(t, "first attach with a live import", func() bool {
+		for _, view := range client.connectionViews() {
+			if view.Device == device && view.State == "attached" && view.Import != nil {
+				if conn := clientAdapter.ConnForSoak(busID); conn != nil {
+					first = conn
+					return true
+				}
+			}
+		}
+		return false
+	})
+	payload := make([]byte, 1024)
+	echo := make([]byte, len(payload))
+	_ = first.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := first.Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(first, echo); err != nil {
+		t.Fatal(err)
+	}
+	// Kill the import connection: the tunnel relay behind it ends, exactly
+	// like a host-side drop.
+	first.Close()
+	var second net.Conn
+	requireEventually(t, "re-attach with a fresh import after the drop", func() bool {
+		for _, view := range client.connectionViews() {
+			if view.Device == device && view.State == "attached" && view.Import != nil {
+				if conn := clientAdapter.ConnForSoak(busID); conn != nil && conn != first {
+					second = conn
+					return true
+				}
+			}
+		}
+		return false
+	})
+	if second.RemoteAddr() == first.RemoteAddr() {
+		t.Fatal("the reattach reused the dead connection")
+	}
+	_ = second.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := second.Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(second, echo); err != nil {
+		t.Fatal(err)
+	}
+	for _, view := range client.connectionViews() {
+		if view.Device == device && view.Stats.ReconnectCount != 1 {
+			t.Fatalf("reconnect count = %d, want 1", view.Stats.ReconnectCount)
+		}
+	}
+}
+
 func TestManagedRiskPolicyRequiresAndPersistsAcceptance(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
