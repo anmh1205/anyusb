@@ -22,6 +22,12 @@ const tunnelProtocol = "anyusb-usbip-v1"
 const leaseRenewGrace = 6 * time.Second
 
 func (n *Node) serveTunnel(w http.ResponseWriter, r *http.Request, owner, token string) {
+	if device, mode, ok := n.leaseInfo(owner, token); ok {
+		if err := n.requirePeerCap(owner, leaseCapability(mode), device); err != nil {
+			problem(w, err)
+			return
+		}
+	}
 	n.mu.Lock()
 	le := n.currentLeaseLocked(owner, token)
 	if le == nil || le.Mode != "usbip" || le.Closing || !le.Online || time.Now().After(le.Expires) || le.stopTunnel != nil {
@@ -93,8 +99,10 @@ func (n *Node) serveTunnel(w http.ResponseWriter, r *http.Request, owner, token 
 		event = "reattached"
 	}
 	le.attached = true
+	device, leaseID := le.Device, le.ID
 	n.publishLocked(event, le.Device)
 	n.mu.Unlock()
+	n.auditRecord(AuditRecord{Actor: owner, Action: "tunnel." + event, Device: device, Mode: "usbip", Result: "ok", RequestID: leaseID})
 	go keepaliveLoop(ctx, stop, ws)
 	// The serial tap decodes each direction into frames only when a watcher
 	// is attached; with no hub the observer is skipped entirely.
@@ -102,7 +110,7 @@ func (n *Node) serveTunnel(w http.ResponseWriter, r *http.Request, owner, token 
 		tapDirectionOut: {},
 		tapDirectionIn:  {},
 	}
-	_ = relayWithProgress(ctx, tcp, stream, nil, func(direction string, chunk []byte, at time.Time) {
+	result := relayWithProgress(ctx, tcp, stream, nil, func(direction string, chunk []byte, at time.Time) {
 		// The relay names its directions upload/download (which side of the
 		// host the pump reads); the tap speaks out/in relative to the device.
 		tapDirection := tapDirectionOut
@@ -113,13 +121,20 @@ func (n *Node) serveTunnel(w http.ResponseWriter, r *http.Request, owner, token 
 		if decoder == nil {
 			return
 		}
-		n.tapEmit(le.Device, decoder.feed(tapDirection, chunk, at))
+		n.tapEmit(device, decoder.feed(tapDirection, chunk, at))
 	})
+	lost := false
 	n.mu.Lock()
 	if !le.Closing && le.Online {
 		n.publishLocked("lost", le.Device)
+		lost = true
 	}
 	n.mu.Unlock()
+	detail := result.Reason
+	if lost {
+		detail += " (lease lost)"
+	}
+	n.auditRecord(AuditRecord{Actor: owner, Action: "tunnel.closed", Device: device, Mode: "usbip", Result: "ok", Detail: detail, RequestID: leaseID})
 }
 
 func validImport(request [40]byte, busID string) bool {
@@ -682,17 +697,19 @@ func (n *Node) ensureImport(ctx context.Context, address, port string, le Lease,
 
 func (n *Node) setConnection(session *connection, state string, imported *platform.Import, fresh bool) {
 	n.mu.Lock()
-	defer n.mu.Unlock()
 	previousPhase := session.Phase
+	auditAction := ""
 	if state == "attached" && (fresh || session.State != state) {
 		if session.attachedOnce {
 			session.statsMu.Lock()
 			session.liveStats.ReconnectCount++
 			session.statsMu.Unlock()
 			n.publishLocked("reattached", session.Device)
+			auditAction = "connection.reattached"
 		} else {
 			session.attachedOnce = true
 			n.publishLocked("attached", session.Device)
+			auditAction = "connection.attached"
 		}
 	} else if session.State != state {
 		n.publishLocked(state, session.Device)
@@ -710,6 +727,11 @@ func (n *Node) setConnection(session *connection, state string, imported *platfo
 	}
 	if session.Phase == "ready" && previousPhase != "ready" {
 		n.publishLocked("ready", session.Device)
+	}
+	device, peer, connectionID := session.Device, session.Peer, session.ID
+	n.mu.Unlock()
+	if auditAction != "" {
+		n.auditRecord(AuditRecord{Actor: "local", Action: auditAction, Device: device, Mode: "usbip", Result: "ok", Detail: "peer " + peer, RequestID: connectionID})
 	}
 }
 

@@ -53,6 +53,12 @@ anyusb remote list <PEER>                # = anyusb list --peer <PEER>
 anyusb tap <PEER> <DEVICE_ID>            # xem tunnel máy kia
 anyusb tap --device <DEVICE_ID>          # xem tunnel máy mình
 
+# 8) Nhật ký kiểm toán + phân quyền theo máy đã ghép cặp:
+anyusb audit --since 24h                 # ai đã làm gì, lúc nào (JSONL bền trong thư mục dữ liệu agent)
+anyusb peer-policy                       # xem chính sách từng peer (mặc định: toàn quyền)
+anyusb peer-policy <PEER> --caps view,connect --devices <DEVICE_ID>   # giới hạn cap/thiết bị
+anyusb peer-policy <PEER> --clear        # bỏ giới hạn
+
 # Ngắt: anyusb disconnect --connection <ID>  rồi  anyusb unshare --managed <DEVICE_ID>
 ```
 
@@ -174,6 +180,15 @@ with `anyusb wait --connection CONNECTION --for ready --timeout 30s`.
 results and managed-controller state as JSON. On the USB host,
 `force-release --device DEVICE` invalidates the active lease and briefly fences
 the same peer so a stuck client cannot immediately reacquire it.
+
+`anyusb audit [--since 24h] [--peer PEER] [--device DEVICE] [--action ACTION]
+[--limit N]` reads the durable JSONL audit log (`audit.jsonl` in the agent
+state directory, rotated at 5 MB with two backups). `anyusb peer-policy` lists
+per-peer ACLs; `anyusb peer-policy PEER --caps view,connect --devices DEVICE`
+restricts one paired peer to the listed capabilities (`view`, `connect`, `esp`,
+`monitor`, `tap`, `doctor`, `log`, `service`) and devices, and `--clear`
+restores full access. A peer without a policy keeps full access, and denials
+answer 403 `acl_denied`.
 
 For development without USB hardware, start an isolated mock agent. For example,
 on Windows PowerShell:

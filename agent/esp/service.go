@@ -17,12 +17,22 @@ import (
 type Begin func(context.Context, string, string, string) (string, func(), error)
 
 type Service struct {
-	ctx    context.Context
-	dir    string
-	opener PortOpener
-	begin  Begin
-	mu     sync.Mutex
-	jobs   map[string]*Job
+	ctx        context.Context
+	dir        string
+	opener     PortOpener
+	begin      Begin
+	mu         sync.Mutex
+	jobs       map[string]*Job
+	finishHook func(owner string, state JobState)
+}
+
+// SetFinishHook registers a callback invoked once when a job reaches its
+// final state (succeeded or failed). The hook runs after the job state is
+// updated, outside the job lock.
+func (s *Service) SetFinishHook(hook func(owner string, state JobState)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.finishHook = hook
 }
 
 // New creates a built-in pure-Go ESP service requiring no external Python or esptool runtime.
@@ -205,7 +215,6 @@ func (s *Service) runJob(job *Job, port string, baud int, op string, manifest Ma
 	err := executeESPOperation(ctx, s.opener, port, baud, op, manifest, segments, logWriter{job, "stdout"}, logWriter{job, "stderr"})
 	release()
 	job.mu.Lock()
-	defer job.mu.Unlock()
 	code := 0
 	job.state.Status = "succeeded"
 	if err != nil {
@@ -216,6 +225,14 @@ func (s *Service) runJob(job *Job, port string, baud int, op string, manifest Ma
 	}
 	job.state.ExitCode = &code
 	job.changed()
+	state, owner := job.state, job.owner
+	job.mu.Unlock()
+	s.mu.Lock()
+	hook := s.finishHook
+	s.mu.Unlock()
+	if hook != nil {
+		hook(owner, state)
+	}
 }
 
 func openReadOnly(path string) (*os.File, error) {

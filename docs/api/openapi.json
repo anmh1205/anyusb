@@ -247,7 +247,7 @@
             }
           },
           "default": {
-            "description": "Request, trust, lease, or backend error",
+            "description": "Request, trust, lease, ACL (403 acl_denied) or backend error",
             "content": {
               "application/json": {
                 "schema": {
@@ -274,6 +274,14 @@
                     "type": "boolean",
                     "default": false,
                     "description": "Explicit acceptance required for managed storage, input, network, audio and video profiles."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "usbip"
+                    ],
+                    "default": "usbip",
+                    "description": "Lease mode. usbip grants the whole-device USB/IP passthrough lease; the peer policy capability connect must allow the device."
                   }
                 }
               }

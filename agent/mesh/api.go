@@ -25,7 +25,19 @@ type pairRequest struct{ Endpoint, Code string }
 
 var requestIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{12,80}$`)
 
-func (n *Node) ConfigureESP() { n.esp = esp.New(n.ctx, n.dir, n.BeginESP) }
+func (n *Node) ConfigureESP() {
+	n.esp = esp.New(n.ctx, n.dir, n.BeginESP)
+	n.esp.SetFinishHook(func(owner string, state esp.JobState) {
+		result, detail := "ok", state.Operation+" "+state.Status
+		if state.Status != "succeeded" {
+			result = "error"
+			if state.Error != "" {
+				detail += ": " + state.Error
+			}
+		}
+		n.auditRecord(AuditRecord{Actor: owner, Action: "esp.job.finish", Device: state.Device, Mode: "esp", Result: result, Detail: detail, RequestID: state.ID})
+	})
+}
 
 func (n *Node) ESPCheck() platform.Check {
 	if n.esp == nil {
@@ -46,13 +58,19 @@ func (n *Node) LocalHandler() http.Handler {
 		addresses, tailscale := n.LocalNetworkInfo(r.Context())
 		return localMeshInfo{Peer: Peer{ID: n.id, Name: n.name, Endpoint: n.address}, Addresses: addresses, Tailscale: tailscale}, nil
 	}))
-	mux.HandleFunc("POST /v1/mesh/invite", output(func(*http.Request) (invite, error) { return n.newInvite() }))
+	mux.HandleFunc("POST /v1/mesh/invite", output(func(*http.Request) (invite, error) {
+		invitation, err := n.newInvite()
+		n.auditRecord(AuditRecord{Actor: "local", Action: "pair.invite", Result: auditResult(err), Detail: auditDetail(err)})
+		return invitation, err
+	}))
 	mux.HandleFunc("POST /v1/mesh/pair", output(func(r *http.Request) (Peer, error) {
 		var input pairRequest
 		if err := inputJSON(r, &input); err != nil {
 			return Peer{}, err
 		}
-		return n.pair(r.Context(), input.Endpoint, input.Code)
+		peer, err := n.pair(r.Context(), input.Endpoint, input.Code)
+		n.auditRecord(AuditRecord{Actor: "local", Action: "pair.complete", Result: auditResult(err), Detail: auditDetail(err), RequestID: peer.ID})
+		return peer, err
 	}))
 	mux.HandleFunc("GET /v1/mesh/discovery", output(func(r *http.Request) ([]Discovered, error) { return n.discover(r.Context()), nil }))
 	mux.HandleFunc("GET /v1/mesh/pair-requests", output(func(r *http.Request) ([]approval, error) { return n.approvalsForUI(r.Context()), nil }))
@@ -68,7 +86,13 @@ func (n *Node) LocalHandler() http.Handler {
 		if err := inputJSON(r, &input); err != nil {
 			return err
 		}
-		return n.decideApproval(r.PathValue("id"), input.Approve)
+		err := n.decideApproval(r.PathValue("id"), input.Approve)
+		decision := "declined"
+		if input.Approve {
+			decision = "approved"
+		}
+		n.auditRecord(AuditRecord{Actor: "local", Action: "pair.approval", Result: auditResult(err), Detail: decision + " " + auditDetail(err), RequestID: r.PathValue("id")})
+		return err
 	}))
 	mux.HandleFunc("GET /v1/mesh/peers", output(func(*http.Request) ([]Peer, error) { return n.peers(), nil }))
 	mux.HandleFunc("PUT /v1/mesh/peers/{peer}", output(func(r *http.Request) (Peer, error) {
@@ -81,20 +105,52 @@ func (n *Node) LocalHandler() http.Handler {
 			return Peer{}, err
 		}
 		n.mu.Lock()
-		defer n.mu.Unlock()
 		peer, err := n.resolvePeerLocked(r.PathValue("peer"))
 		if err != nil {
+			n.mu.Unlock()
 			return Peer{}, err
 		}
 		peer.Endpoint = endpoint
-		return peer, n.addPeerLocked(peer)
+		err = n.addPeerLocked(peer)
+		n.mu.Unlock()
+		n.auditRecord(AuditRecord{Actor: "local", Action: "peer.address", Result: auditResult(err), Detail: endpoint + " " + auditDetail(err), RequestID: peer.ID})
+		return peer, err
 	}))
-	mux.HandleFunc("DELETE /v1/mesh/peers/{peer}", empty(func(r *http.Request) error { return n.revoke(r.PathValue("peer")) }))
+	mux.HandleFunc("DELETE /v1/mesh/peers/{peer}", empty(func(r *http.Request) error {
+		err := n.revoke(r.PathValue("peer"))
+		n.auditRecord(AuditRecord{Actor: "local", Action: "peer.revoke", Result: auditResult(err), Detail: r.PathValue("peer") + " " + auditDetail(err)})
+		return err
+	}))
+	mux.HandleFunc("GET /v1/mesh/peer-policies", output(func(*http.Request) ([]PeerPolicyView, error) { return n.peerPolicies(), nil }))
+	mux.HandleFunc("PUT /v1/mesh/peers/{peer}/policy", output(func(r *http.Request) (PeerPolicyView, error) {
+		var input PeerPolicy
+		if err := inputJSON(r, &input); err != nil {
+			return PeerPolicyView{}, err
+		}
+		return n.setPeerPolicy(r.PathValue("peer"), input)
+	}))
+	mux.HandleFunc("DELETE /v1/mesh/peers/{peer}/policy", empty(func(r *http.Request) error { return n.clearPeerPolicy(r.PathValue("peer")) }))
+	mux.HandleFunc("GET /v1/mesh/audit", output(func(r *http.Request) ([]AuditRecord, error) { return n.auditQuery(r.URL.Query()) }))
 	mux.HandleFunc("GET /v1/mesh/shares", output(func(r *http.Request) ([]SharedDevice, error) { return n.shared(r.Context()) }))
-	mux.HandleFunc("PUT /v1/mesh/shares/{device}", empty(func(r *http.Request) error { return n.setShared(r.Context(), r.PathValue("device"), true) }))
-	mux.HandleFunc("DELETE /v1/mesh/shares/{device}", empty(func(r *http.Request) error { return n.setShared(r.Context(), r.PathValue("device"), false) }))
+	mux.HandleFunc("PUT /v1/mesh/shares/{device}", empty(func(r *http.Request) error {
+		err := n.setShared(r.Context(), r.PathValue("device"), true)
+		n.auditRecord(AuditRecord{Actor: "local", Action: "share.enable", Device: r.PathValue("device"), Result: auditResult(err), Detail: auditDetail(err)})
+		return err
+	}))
+	mux.HandleFunc("DELETE /v1/mesh/shares/{device}", empty(func(r *http.Request) error {
+		err := n.setShared(r.Context(), r.PathValue("device"), false)
+		n.auditRecord(AuditRecord{Actor: "local", Action: "share.disable", Device: r.PathValue("device"), Result: auditResult(err), Detail: auditDetail(err)})
+		return err
+	}))
 	mux.HandleFunc("POST /v1/mesh/shares/{device}/force-release", output(func(r *http.Request) (LeaseFence, error) {
-		return n.forceRelease(r.PathValue("device"))
+		device := r.PathValue("device")
+		fence, err := n.forceRelease(device)
+		detail := auditDetail(err)
+		if err == nil {
+			detail = "previous owner " + fence.Peer
+		}
+		n.auditRecord(AuditRecord{Actor: "local", Action: "lease.force_release", Device: device, Result: auditResult(err), Detail: detail, RequestID: fence.Peer})
+		return fence, err
 	}))
 	mux.HandleFunc("GET /v1/mesh/connections", output(func(*http.Request) ([]Connection, error) { return n.connectionViews(), nil }))
 	mux.HandleFunc("POST /v1/mesh/connections", output(func(r *http.Request) (Connection, error) {
@@ -109,15 +165,27 @@ func (n *Node) LocalHandler() http.Handler {
 		if err != nil {
 			return Connection{}, err
 		}
-		return n.connectWithPolicy(r.Context(), peer, input.Device, input.ConfirmRisk)
+		connection, err := n.connectWithPolicy(r.Context(), peer, input.Device, input.ConfirmRisk)
+		n.auditRecord(AuditRecord{Actor: "local", Action: "connection.connect", Device: input.Device, Mode: "usbip", Result: auditResult(err), Detail: "peer " + peer.ID + " " + auditDetail(err), RequestID: connection.ID})
+		return connection, err
 	}))
-	mux.HandleFunc("DELETE /v1/mesh/connections/{id}", empty(func(r *http.Request) error { return n.disconnect(r.Context(), r.PathValue("id")) }))
+	mux.HandleFunc("DELETE /v1/mesh/connections/{id}", empty(func(r *http.Request) error {
+		err := n.disconnect(r.Context(), r.PathValue("id"))
+		n.auditRecord(AuditRecord{Actor: "local", Action: "connection.disconnect", Result: auditResult(err), Detail: auditDetail(err), RequestID: r.PathValue("id")})
+		return err
+	}))
 	mux.HandleFunc("POST /v1/mesh/connections/{id}/probe", output(func(r *http.Request) (platform.ProbeResult, error) {
 		var input struct{ Profile string }
 		if err := inputJSON(r, &input); err != nil {
 			return platform.ProbeResult{}, err
 		}
-		return n.probeConnection(r.Context(), r.PathValue("id"), input.Profile)
+		result, err := n.probeConnection(r.Context(), r.PathValue("id"), input.Profile)
+		detail := input.Profile + " " + auditDetail(err)
+		if err == nil {
+			detail = fmt.Sprintf("%s ok=%t matched=%t %s", result.Profile, result.OK, result.Matched, result.Error)
+		}
+		n.auditRecord(AuditRecord{Actor: "local", Action: "probe.run", Result: auditResult(err), Detail: detail, RequestID: r.PathValue("id")})
+		return result, err
 	}))
 	mux.HandleFunc("GET /v1/mesh/tap", output(func(*http.Request) (map[string]bool, error) { return n.tapStatus(), nil }))
 	mux.HandleFunc("GET /v1/mesh/metrics", output(func(*http.Request) (MetricsSummary, error) { return n.metricsSummary(14), nil }))
@@ -128,10 +196,12 @@ func (n *Node) LocalHandler() http.Handler {
 		if err := inputJSON(r, &input); err != nil {
 			return err
 		}
-		return n.setTapEnabled(r.Context(), r.PathValue("device"), input.Enabled)
+		err := n.setTapEnabled(r.Context(), r.PathValue("device"), input.Enabled)
+		n.auditRecord(AuditRecord{Actor: "local", Action: "tap.toggle", Device: r.PathValue("device"), Result: auditResult(err), Detail: fmt.Sprintf("enabled=%t %s", input.Enabled, auditDetail(err))})
+		return err
 	}))
 	mux.HandleFunc("GET /v1/mesh/tap/{device}/stream", func(w http.ResponseWriter, r *http.Request) {
-		n.serveTap(w, r, r.PathValue("device"))
+		n.serveTap(w, r, r.PathValue("device"), "local")
 	})
 	mux.HandleFunc("GET /v1/mesh/peers/{peer}/devices", n.forward(false, func(*http.Request) string { return "/v1/shared" }))
 	mux.HandleFunc("GET /v1/mesh/peers/{peer}/doctor", n.forward(false, func(*http.Request) string { return "/v1/doctor" }))
@@ -202,32 +272,98 @@ func (n *Node) PeerHandler() http.Handler {
 		if err := inputJSON(r, &input); err != nil {
 			return err
 		}
-		return n.finishPair(peerID(r), input)
+		err := n.finishPair(peerID(r), input)
+		n.auditRecord(AuditRecord{Actor: peerID(r), Action: "pair.complete", Result: auditResult(err), Detail: auditDetail(err)})
+		return err
 	}))
 	peer := http.NewServeMux()
-	peer.HandleFunc("GET /v1/shared", output(func(r *http.Request) ([]SharedDevice, error) { return n.shared(r.Context()) }))
-	peer.HandleFunc("GET /v1/events", func(w http.ResponseWriter, r *http.Request) { n.serveEvents(w, r) })
-	peer.HandleFunc("GET /v1/doctor", output(func(r *http.Request) ([]platform.Check, error) { return n.doctorForPeer(r.Context()) }))
-	peer.HandleFunc("GET /v1/tap/{device}", func(w http.ResponseWriter, r *http.Request) {
-		n.serveTap(w, r, r.PathValue("device"))
+	peer.HandleFunc("GET /v1/shared", output(func(r *http.Request) ([]SharedDevice, error) {
+		if err := n.requirePeerCap(peerID(r), CapView, ""); err != nil {
+			return nil, err
+		}
+		return n.sharedForPeer(peerID(r))
+	}))
+	peer.HandleFunc("GET /v1/events", func(w http.ResponseWriter, r *http.Request) {
+		if err := n.requirePeerCap(peerID(r), CapView, ""); err != nil {
+			problem(w, err)
+			return
+		}
+		n.serveEvents(w, r, peerID(r))
 	})
-	peer.HandleFunc("GET /v1/log-tail", output(func(r *http.Request) (LogTail, error) { return n.logTailForPeer(r.Context()) }))
+	peer.HandleFunc("GET /v1/doctor", output(func(r *http.Request) ([]platform.Check, error) {
+		if err := n.requirePeerCap(peerID(r), CapDoctor, ""); err != nil {
+			return nil, err
+		}
+		return n.doctorForPeer(r.Context())
+	}))
+	peer.HandleFunc("GET /v1/tap/{device}", func(w http.ResponseWriter, r *http.Request) {
+		device := r.PathValue("device")
+		if err := n.requirePeerCap(peerID(r), CapTap, device); err != nil {
+			problem(w, err)
+			return
+		}
+		n.serveTap(w, r, device, peerID(r))
+	})
+	peer.HandleFunc("GET /v1/log-tail", output(func(r *http.Request) (LogTail, error) {
+		if err := n.requirePeerCap(peerID(r), CapLog, ""); err != nil {
+			return LogTail{}, err
+		}
+		return n.logTailForPeer(r.Context())
+	}))
 	peer.HandleFunc("POST /v1/leases", output(func(r *http.Request) (Lease, error) {
 		var input struct {
 			Device      string
+			Mode        string
 			ConfirmRisk bool `json:"confirm_risk"`
 		}
 		if err := inputJSON(r, &input); err != nil {
 			return Lease{}, err
 		}
-		return n.acquireWithPolicy(r.Context(), peerID(r), input.Device, "usbip", input.ConfirmRisk)
+		mode := input.Mode
+		if mode == "" {
+			mode = "usbip"
+		}
+		if mode != "usbip" {
+			return Lease{}, fmt.Errorf("%w: unsupported lease mode %q", platform.ErrInvalid, mode)
+		}
+		owner := peerID(r)
+		if err := n.requirePeerCap(owner, leaseCapability(mode), input.Device); err != nil {
+			return Lease{}, err
+		}
+		lease, err := n.acquireWithPolicy(r.Context(), owner, input.Device, mode, input.ConfirmRisk)
+		n.auditRecord(AuditRecord{Actor: owner, Action: "lease.acquire", Device: input.Device, Mode: mode, Result: auditResult(err), Detail: auditDetail(err), RequestID: lease.ID})
+		return lease, err
 	}))
-	peer.HandleFunc("PUT /v1/leases/{id}", output(func(r *http.Request) (Lease, error) { return n.renew(peerID(r), r.PathValue("id")) }))
-	peer.HandleFunc("DELETE /v1/leases/{id}", empty(func(r *http.Request) error { return n.release(peerID(r), r.PathValue("id")) }))
+	peer.HandleFunc("PUT /v1/leases/{id}", output(func(r *http.Request) (Lease, error) {
+		owner := peerID(r)
+		if device, mode, ok := n.leaseInfo(owner, r.PathValue("id")); ok {
+			if err := n.requirePeerCap(owner, leaseCapability(mode), device); err != nil {
+				return Lease{}, err
+			}
+		}
+		return n.renew(owner, r.PathValue("id"))
+	}))
+	peer.HandleFunc("DELETE /v1/leases/{id}", empty(func(r *http.Request) error {
+		owner := peerID(r)
+		device, mode, ok := n.leaseInfo(owner, r.PathValue("id"))
+		if ok {
+			if err := n.requirePeerCap(owner, leaseCapability(mode), device); err != nil {
+				return err
+			}
+		}
+		err := n.release(owner, r.PathValue("id"))
+		n.auditRecord(AuditRecord{Actor: owner, Action: "lease.release", Device: device, Mode: mode, Result: auditResult(err), Detail: auditDetail(err), RequestID: r.PathValue("id")})
+		return err
+	}))
 	peer.HandleFunc("GET /v1/tunnel/{id}", func(w http.ResponseWriter, r *http.Request) { n.serveTunnel(w, r, peerID(r), r.PathValue("id")) })
 	peer.HandleFunc("POST /v1/esp/{device}/jobs", func(w http.ResponseWriter, r *http.Request) {
 		if n.esp == nil {
 			problem(w, platform.ErrUnavailable)
+			return
+		}
+		owner, device := peerID(r), r.PathValue("device")
+		if err := n.requirePeerCap(owner, CapESP, device); err != nil {
+			problem(w, err)
 			return
 		}
 		id := r.Header.Get("Idempotency-Key")
@@ -238,7 +374,12 @@ func (n *Node) PeerHandler() http.Handler {
 			problem(w, fmt.Errorf("%w: invalid Idempotency-Key", platform.ErrInvalid))
 			return
 		}
-		job, err := n.esp.Start(w, r, peerID(r), r.PathValue("device"), id)
+		job, err := n.esp.Start(w, r, owner, device, id)
+		detail := r.URL.Query().Get("op") + " " + auditDetail(err)
+		if err == nil {
+			detail = job.Operation + " " + job.Status
+		}
+		n.auditRecord(AuditRecord{Actor: owner, Action: "esp.job.start", Device: device, Mode: "esp", Result: auditResult(err), Detail: detail, RequestID: id})
 		if err != nil {
 			problem(w, err)
 			return
@@ -254,6 +395,9 @@ func (n *Node) PeerHandler() http.Handler {
 			return esp.Frame{}, err
 		}
 		frame, _ := job.Snapshot(0)
+		if err := n.requirePeerCap(peerID(r), CapESP, frame.Job.Device); err != nil {
+			return esp.Frame{}, err
+		}
 		return frame, nil
 	}))
 	peer.HandleFunc("GET /v1/jobs/{id}/logs", n.serveLogs)
@@ -262,7 +406,13 @@ func (n *Node) PeerHandler() http.Handler {
 			problem(w, platform.ErrUnavailable)
 			return
 		}
-		if err := n.esp.Monitor(w, r, peerID(r), r.PathValue("device")); err != nil {
+		owner, device := peerID(r), r.PathValue("device")
+		if err := n.requirePeerCap(owner, CapMonitor, device); err != nil {
+			problem(w, err)
+			return
+		}
+		n.auditRecord(AuditRecord{Actor: owner, Action: "esp.monitor", Device: device, Mode: "esp", Result: "ok", Detail: "session opened"})
+		if err := n.esp.Monitor(w, r, owner, device); err != nil {
 			problem(w, err)
 		}
 	})
@@ -326,6 +476,8 @@ func (n *Node) revoke(query string) error {
 		return nil
 	}
 	delete(n.config.Peers, id)
+	policy, hadPolicy := n.config.PeerPolicy[id]
+	delete(n.config.PeerPolicy, id)
 	removedConnections := make(map[string]connectionIntent)
 	for key, intent := range n.config.Connections {
 		if intent.Peer == id {
@@ -335,6 +487,9 @@ func (n *Node) revoke(query string) error {
 	}
 	if err := n.saveLocked(); err != nil {
 		n.config.Peers[id] = peer
+		if hadPolicy {
+			n.config.PeerPolicy[id] = policy
+		}
 		for key, intent := range removedConnections {
 			n.config.Connections[key] = intent
 		}
@@ -499,7 +654,7 @@ func copyMessages(ctx context.Context, dst, src *websocket.Conn) {
 	}
 }
 
-func (n *Node) serveEvents(w http.ResponseWriter, r *http.Request) {
+func (n *Node) serveEvents(w http.ResponseWriter, r *http.Request, peer string) {
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
@@ -513,7 +668,13 @@ func (n *Node) serveEvents(w http.ResponseWriter, r *http.Request) {
 		case <-ctx.Done():
 			return
 		case event, ok := <-events:
-			if !ok || writeSocket(ctx, ws, event) != nil {
+			if !ok {
+				return
+			}
+			if peer != "" && event.Device != "" && !n.peerAllowed(peer, CapView, event.Device) {
+				continue
+			}
+			if writeSocket(ctx, ws, event) != nil {
 				return
 			}
 		}
@@ -527,6 +688,11 @@ func (n *Node) serveLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	job, err := n.esp.Job(peerID(r), r.PathValue("id"))
 	if err != nil {
+		problem(w, err)
+		return
+	}
+	frame, _ := job.Snapshot(0)
+	if err := n.requirePeerCap(peerID(r), CapESP, frame.Job.Device); err != nil {
 		problem(w, err)
 		return
 	}
@@ -560,7 +726,7 @@ func (n *Node) serveLogs(w http.ResponseWriter, r *http.Request) {
 // serveTap streams one device's tunnel tap frames as a websocket. The
 // device owner must have enabled the tap for this device; a watcher that
 // falls behind is dropped rather than slowing the relay.
-func (n *Node) serveTap(w http.ResponseWriter, r *http.Request, device string) {
+func (n *Node) serveTap(w http.ResponseWriter, r *http.Request, device, actor string) {
 	if !n.tapEnabled(device) {
 		problem(w, failure(http.StatusForbidden,
 			"Chưa bật giám sát dữ liệu COM cho thiết bị này trên máy có cắm thiết bị."))
@@ -574,6 +740,7 @@ func (n *Node) serveTap(w http.ResponseWriter, r *http.Request, device string) {
 	ctx := ws.CloseRead(r.Context())
 	frames, cancel := n.tapSubscribe(device)
 	defer cancel()
+	n.auditRecord(AuditRecord{Actor: actor, Action: "tap.watch", Device: device, Result: "ok", Detail: "stream opened"})
 	for {
 		select {
 		case <-ctx.Done():
