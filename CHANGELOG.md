@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Upstream tested-device candidate list: `docs/test-report/upstream-tested-devices.md`
+  collects the usbipd-win wiki tested devices (28 rows) and the usbip-win2 wiki
+  known-working devices (8 categories, 19 entries), maps each to an AnyUSB
+  profile and suggested workload, and keeps every AnyUSB row `UNVERIFIED` —
+  upstream results are candidates for the lab only, never AnyUSB evidence.
+  Linked from `docs/general-usb-support.md` and the M2 lab plan.
 - Usage metrics for the dashboard: the agent now accumulates real usage
   counters from its own event stream — device attach/reattach/disconnect
   counts per local day, how long each device stayed attached, and

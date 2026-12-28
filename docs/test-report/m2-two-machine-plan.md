@@ -93,6 +93,11 @@ Chuẩn bị trước khi cắm (baseline trên cả hai máy):
 Get-PnpDevice -PresentOnly -Class Ports           # hiện trạng Ports
 ```
 
+Ứng viên adapter lấy từ danh sách upstream (chỉ là ứng viên, mọi dòng AnyUSB
+vẫn `UNVERIFIED`): CP210x `10c4:ea60`, Pimoroni Pico MicroPython `2e8a:0005`,
+MicroPython Pyboard `f055:9800`, FTDI `0403:6001` — xem
+[upstream-tested-devices.md](upstream-tested-devices.md).
+
 Thứ tự chạy khi cắm USB-serial (CH340 / CP210x / FTDI) vào SERVER:
 
 1. SERVER: `anyusb list --json` → ghi nhận thiết bị mới (VID/PID, busid, share_policy).
