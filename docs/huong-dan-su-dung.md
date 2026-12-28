@@ -88,7 +88,24 @@ chưa có, lệnh báo "no release published on GitHub yet" và không đổi g�
 máy. Cách cập nhật thay thế: tải installer mới từ trang phát hành và chạy
 lại (installer tự nâng cấp, giữ nguyên ghép cặp).
 
-## 7. Giới hạn đã biết
+## 7. Bảo mật
+
+- Kênh điều khiển và dữ liệu giữa hai máy đã ghép cặp dùng TLS 1.3, chứng chỉ
+  tự ký Ed25519 ghim theo fingerprint; ghép cặp dùng CPace với mã 4 số (hiệu
+  lực 5 phút, thử sai 3 lần) hoặc mã so sánh 4 số trên màn hình.
+- Dữ liệu USB/IP trong chế độ managed chỉ đi trong tunnel đã xác thực (client
+  nối vào loopback, host chuyển tiếp vào backend loopback), không mở USB/IP ra
+  LAN.
+- **Không được bảo vệ:** chế độ USB/IP gốc trên TCP 3240 (không mã hoá, không
+  xác thực — phải chặn 3240 từ máy khác); máy đã ghép cặp được tin tưởng dùng
+  mọi thiết bị đã chia sẻ; máy bị chiếm quyền admin/root; trên bản desktop,
+  người dùng nội bộ cùng máy đọc được URL/token UI qua desktop pipe; bảo mật
+  cấp thiết bị (PIN, user presence) do thiết bị/phần mềm hãng lo; dữ liệu lưu
+  trên đĩa không mã hoá; metadata mạng (IP, thời gian, dung lượng) vẫn lộ.
+- Chi tiết đầy đủ, mô hình mối đe doạ và checklist vận hành:
+  [security model](security.md).
+
+## 8. Giới hạn đã biết
 
 - Chưa test toàn bộ thiết bị: ST-Link/J-Link/CMSIS-DAP, CDC-NCM, mạng USB,
   âm thanh/video vẫn ở trạng thái "chưa xác minh" — dùng được nhưng chưa có
