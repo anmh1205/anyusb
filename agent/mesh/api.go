@@ -153,13 +153,26 @@ func (n *Node) probeConnection(ctx context.Context, id, profile string) (platfor
 		n.mu.Unlock()
 		return platform.ProbeResult{}, fmt.Errorf("%w: connection is not attached with device identity", platform.ErrConflict)
 	}
-	serial := connection.DeviceInfo.Serial
-	profiles := slices.Clone(connection.DeviceInfo.Profiles)
+	device := *connection.DeviceInfo
 	n.mu.Unlock()
-	if !slices.Contains(profiles, profile) {
+	if !slices.Contains(device.Profiles, profile) {
 		return platform.ProbeResult{}, fmt.Errorf("%w: profile %q does not match the imported device", platform.ErrInvalid, profile)
 	}
-	return platform.RunProfileProbe(ctx, profile, serial)
+	if profile == "hid" {
+		result := platform.ProbeResult{Profile: profile, Serial: device.Serial, Matched: true, OK: true}
+		result.Warnings = platform.VendorConflictWarnings(device, platform.DetectVendorSoftware(ctx))
+		if len(result.Warnings) > 0 {
+			result.OK = false
+			result.Error = "vendor software conflict detected"
+		}
+		return result, nil
+	}
+	result, err := platform.RunProfileProbe(ctx, profile, device.Serial)
+	if err != nil {
+		return result, err
+	}
+	result.Warnings = platform.VendorConflictWarnings(device, platform.DetectVendorSoftware(ctx))
+	return result, nil
 }
 
 func (n *Node) PeerHandler() http.Handler {

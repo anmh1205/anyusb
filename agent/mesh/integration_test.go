@@ -1335,3 +1335,17 @@ func TestInviteMintReplacesPendingAndFlags(t *testing.T) {
 		t.Fatalf("old code must be dead after the second mint: %v", err)
 	}
 }
+
+func TestHIDProbeIsAdvisoryAndReportsWarnings(t *testing.T) {
+	device := platform.Device{Serial: "HID123", VendorID: "1234", ProductID: "5678", Profiles: []string{"hid"}}
+	node := &Node{connections: map[string]*connection{
+		"connection": {Connection: Connection{ID: "connection", State: "attached", DeviceInfo: &device, Import: &platform.Import{Port: 1}}},
+	}}
+	result, err := node.probeConnection(t.Context(), "connection", "HID")
+	if err != nil || !result.OK || !result.Matched || result.Profile != "hid" || len(result.Warnings) != 0 {
+		t.Fatalf("HID probe = %+v, %v", result, err)
+	}
+	if _, err := node.probeConnection(t.Context(), "connection", "stlink"); !errors.Is(err, platform.ErrInvalid) {
+		t.Fatalf("mismatched HID probe = %v", err)
+	}
+}

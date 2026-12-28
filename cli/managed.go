@@ -171,7 +171,7 @@ func managedCLI(ctx context.Context, c client, command string, args []string, ou
 		method, path, message = http.MethodDelete, meshPath+"/connections/"+url.PathEscape(id), "Connection disconnected"
 	case "probe":
 		if len(args) != 3 || args[0] != "--connection" {
-			return true, fmt.Errorf("usage: anyusb probe --connection ID stlink|jlink|cmsis-dap")
+			return true, fmt.Errorf("usage: anyusb probe --connection ID stlink|jlink|cmsis-dap|hid")
 		}
 		method, path = http.MethodPost, meshPath+"/connections/"+url.PathEscape(args[1])+"/probe"
 		body = map[string]string{"profile": args[2]}
@@ -337,6 +337,9 @@ func formatManagedHuman(out io.Writer, command string, args []string, raw json.R
 		}
 		if res.Error != "" {
 			msg += " error=" + res.Error
+		}
+		if len(res.Warnings) > 0 {
+			msg += " warnings=" + strings.Join(res.Warnings, "; ")
 		}
 		_, err := fmt.Fprintln(out, msg)
 		return true, err

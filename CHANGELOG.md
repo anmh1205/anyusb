@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Vendor-driver conflict warning (T2): `anyusb doctor` gains an optional
+  `vendor driver conflict` check and `anyusb probe --connection ID hid` adds a
+  read-only HID advisory probe. Both warn when a HID device uses a vendor ID
+  whose host software is detected on Windows (Logitech `046d` with G HUB,
+  Logi Options+, Gaming Software or SetPoint): the vendor driver can claim the
+  device and leave its HID endpoint unpolled (MouseBridge troubleshooting).
+  Probe results carry a `warnings` list, shown by the CLI and the dashboard.
+  Documented in `docs/anti-patterns.md` item 11 and the user guide.
 - Usage metrics for the dashboard: the agent now accumulates real usage
   counters from its own event stream — device attach/reattach/disconnect
   counts per local day, how long each device stayed attached, and

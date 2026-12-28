@@ -34,7 +34,7 @@ const usage = `Usage: anyusb [-socket PATH] [-json] COMMAND
   watch [--peer PEER]
   discover | peers | pair invite | pair HOST CODE
   revoke PEER | peer-address PEER HOST
-  probe --connection ID stlink|jlink|cmsis-dap
+  probe --connection ID stlink|jlink|cmsis-dap|hid
   chip-id|reset|erase PEER DEVICE [--port PORT] [--baud BAUD]
   flash|verify PEER DEVICE [--port PORT] [--baud BAUD] (--idf FILE | OFFSET=FILE...)
   monitor PEER DEVICE [--port PORT] [--baud BAUD] [--dtr] [--rts]

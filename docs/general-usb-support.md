@@ -159,7 +159,7 @@ provider, not evidence that raw J-Link USB/IP passthrough works.
 | --- | --- | --- |
 | Mass storage/card reader | Opt-in, warn about unsafe removal; do not promise transparent recovery during writes | Enumerate, read hash, controlled write/fsync/unmount, reconnect and filesystem check on sacrificial media |
 | Security key/smart card/license dongle | Opt-in; preserve physical user-presence expectations | Native middleware/application operation, unplug/replug and exclusivity tests |
-| HID test devices | Permit non-critical devices; warn or block keyboards/mice until input-injection policy is accepted | Descriptor/binding evidence plus deterministic reports from a controlled HID fixture |
+| HID test devices | Permit non-critical devices; warn or block keyboards/mice until input-injection policy is accepted. Vendor software (for example Logitech G HUB with a Logitech VID/PID) can claim a HID device and leave its endpoint unpolled; `anyusb doctor` and `anyusb probe --connection ID hid` warn when known vendor software is detected | Descriptor/binding evidence plus deterministic reports from a controlled HID fixture |
 | Printer/scanner | Experimental by model | Native driver install, representative job, cancellation and replug |
 | USB network/Bluetooth adapters | Experimental and high-impact | Link creation, traffic, detach/recovery and proof that host/client management paths stay reachable |
 | Audio/video/capture | Experimental, never covered by a generic claim | Sustained isochronous workload with loss, latency, bandwidth and recovery measurements on each backend direction |
@@ -271,6 +271,7 @@ will use. It does not change the USB/IP tunnel or replace the OS driver.
   action with a named target.
 - Keep vendor software optional. `doctor` should distinguish missing optional
   profile tooling from a broken USB/IP backend.
+- A read-only `hid` advisory probe reports known vendor-software conflicts (for example Logitech G HUB) without running a native tool; it never replaces a controlled HID workload test.
 - Treat J-Link Remote Server or another vendor-native network mode as a future
   transport provider with a separate lease/mode, not as a hidden fallback.
 

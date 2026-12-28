@@ -69,6 +69,7 @@ bấm **Tạo mã mời 4 số** lần nữa để lấy mã mới.
 | Kết nối bị "Cần bạn xử lý" | Đọc thông báo trên thẻ thiết bị — thường là cần xác nhận rủi ro hoặc máy bên kia đã ghép lại |
 | COM đổi số sau khi tự nối lại | COM được hiển thị lại trên thẻ thiết bị; chọn lại trong IDE (số COM có thể đổi với adapter không có serial) |
 | Muốn dừng chia sẻ ngay khi máy khác đang dùng | Bấm **Buộc nhả** trên máy chia sẻ (máy kia bị khóa 60 giây) |
+| Thiết bị HID (chuột/phím Logitech) gắn xong nhưng không có input | Phần mềm hãng (G HUB, Logi Options+…) có thể claim thiết bị làm endpoint không được poll. Chạy `anyusb doctor` (check `vendor driver conflict`) hoặc `anyusb probe --connection <ID> hid`; đóng/tắt phần mềm hãng hoặc thử thiết bị khác VID/PID. |
 | Cần báo lỗi kỹ thuật | **Chẩn đoán → Xuất gói chẩn đoán** rồi gửi file JSON đó kèm mô tả |
 
 Windows lưu log dịch vụ tại `C:\ProgramData\AnyUSB\logs\anyusbd.log`
