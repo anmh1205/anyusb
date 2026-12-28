@@ -52,6 +52,7 @@ type config struct {
 	Connections map[string]connectionIntent `json:"connections,omitempty"`
 	Fences      map[string]LeaseFence       `json:"lease_fences,omitempty"`
 	Taps        map[string]bool             `json:"taps,omitempty"`
+	PeerPolicy  map[string]PeerPolicy       `json:"peer_policy,omitempty"`
 }
 
 const currentStateVersion = 1
@@ -89,6 +90,8 @@ type Node struct {
 
 	tapHubs map[string]*tapHub
 
+	audit *auditLog
+
 	metricsMu   sync.Mutex
 	metricsData *metrics
 }
@@ -117,7 +120,7 @@ func New(ctx context.Context, adapter platform.Adapter, dir, name, advertised, b
 		pending: make(map[string]pairSession), approvals: make(map[string]approval), leases: make(map[string]*lease),
 		connections: make(map[string]*connection), subscribers: make(map[chan Event]struct{}),
 		inventory: make(map[string]platform.Device), clock: realClock{}, retryPolicy: DefaultRetryPolicy(),
-		generations: make(map[string]uint64),
+		generations: make(map[string]uint64), audit: newAuditLog(dir),
 	}
 	statePath := filepath.Join(dir, "state.json")
 	data, err := os.ReadFile(statePath)
@@ -148,6 +151,9 @@ func New(ctx context.Context, adapter platform.Adapter, dir, name, advertised, b
 	}
 	if n.config.Fences == nil {
 		n.config.Fences = make(map[string]LeaseFence)
+	}
+	if n.config.PeerPolicy == nil {
+		n.config.PeerPolicy = make(map[string]PeerPolicy)
 	}
 	for _, fence := range n.config.Fences {
 		n.generations[fence.Device] = max(n.generations[fence.Device], fence.Generation)

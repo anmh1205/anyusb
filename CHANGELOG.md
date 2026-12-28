@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Durable audit log: every security-relevant action — lease acquire/release/
+  force-release, tunnel attach/reattach/close, connection connect/disconnect/
+  attach, ESP job start/finish and monitor, tap toggle/watch, pairing, peer
+  revoke/address, share/unshare, profile probe, ACL denials — appends one JSON
+  line to `audit.jsonl` in the agent state directory (0600, fsync per record,
+  rotated at 5 MB keeping two backups). The log survives restarts and is read
+  through `GET /v1/mesh/audit?since=&limit=&peer=&device=&action=` (local API)
+  or `anyusb audit [--since 24h] [--peer PEER] [--device DEVICE] [--action
+  ACTION] [--limit N]`. Audit write failures are logged and never fail the
+  audited operation.
+- Per-peer ACL: `PUT /v1/mesh/peers/{peer}/policy` stores `{caps, devices}`
+  for one paired peer (persisted in `state.json`, dropped on revoke);
+  `GET /v1/mesh/peer-policies` lists them and `DELETE
+  /v1/mesh/peers/{peer}/policy` restores full access. Capabilities are
+  `view`, `connect`, `esp`, `monitor`, `tap`, `doctor`, `log` and `service`;
+  an empty list on one axis means no restriction on that axis, and a peer
+  without a policy keeps the pre-ACL behavior. The peer plane enforces the
+  policy on shared-device listing, events, leases, tunnels, ESP jobs/logs/
+  monitor, tap, doctor and log-tail; denials answer 403 `acl_denied` and are
+  audited. CLI `anyusb peer-policy [PEER --caps … --devices … | --clear]`.
 - Usage metrics for the dashboard: the agent now accumulates real usage
   counters from its own event stream — device attach/reattach/disconnect
   counts per local day, how long each device stayed attached, and

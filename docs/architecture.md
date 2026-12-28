@@ -98,6 +98,26 @@ peer, network, or device is absent. An explicit disconnect removes that desired
 attachment. This keeps recovery automatic without treating a stale native
 virtual port as proof that a current lease still exists.
 
+### Audit log and peer ACL
+
+Every security-relevant action appends one JSON line to `audit.jsonl` in the
+agent state directory (mode 0600, fsync per record, rotated at 5 MB keeping two
+backups): lease acquire/release/force-release, tunnel attach/reattach/close,
+connection connect/disconnect/attach, ESP job start/finish and monitor, tap
+toggle/watch, pairing, peer revoke/address, share/unshare, profile probe and
+ACL denials. Records carry `ts`, `actor` (peer ID or `local`), `action`,
+`device`, `mode`, `result`, `detail` and `request_id`. The log is local-only:
+`GET /v1/mesh/audit` and `anyusb audit` read it; audit write failures are
+logged and never fail the audited operation.
+
+A per-peer policy (`peer_policy` in `state.json`) restricts one paired peer to
+a list of capabilities (`view`, `connect`, `esp`, `monitor`, `tap`, `doctor`,
+`log`, `service`) and device IDs. An empty list on one axis means no
+restriction on that axis; a peer without a policy entry keeps full access, and
+revoking the peer drops its policy. The peer plane enforces the policy on
+shared-device listing, events, leases, tunnels, ESP jobs/logs/monitor, tap,
+doctor and log-tail; a denial answers 403 `acl_denied` and is audited.
+
 ### TCP 3240 access by backend
 
 | Backend | Network control | Limit |
