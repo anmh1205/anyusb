@@ -76,3 +76,13 @@ pipe, hoặc `set -o pipefail`).**
 Mock scenario (`-dev-scenario`) chứng minh logic state và UI, không chứng
 minh tương thích thiết bị. Mọi báo cáo gắn nhãn rõ "not hardware
 compatibility evidence"; chỉ test trên thiết bị thật mới đóng mục ma trận.
+
+## 11. Phần mềm hãng claim thiết bị HID (Logitech + G HUB)
+
+MouseBridge ghi nhận: thiết bị HID dùng VID/PID của hãng có phần mềm chạy trên
+host (ví dụ Logitech `046d` với G HUB) có thể enumerate nhưng endpoint không bao
+giờ được poll — vendor driver claim thiết bị, vendor request không được trả lời,
+`hidwrite_probe` báo NOT polling. **Quy tắc: khi chia sẻ HID, kiểm `anyusb doctor`
+(check `vendor driver conflict`) và `anyusb probe --connection <ID> hid`; nếu có
+xung đột, đóng/tắt phần mềm hãng (G HUB, Logi Options+, Gaming Software,
+SetPoint) hoặc thử thiết bị không dùng VID/PID bị phần mềm hãng kiểm soát.**

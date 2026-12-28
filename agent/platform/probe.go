@@ -23,6 +23,7 @@ type ProbeResult struct {
 	DurationMS int64    `json:"duration_ms"`
 	Output     string   `json:"output,omitempty"`
 	Error      string   `json:"error,omitempty"`
+	Warnings   []string `json:"warnings,omitempty"`
 }
 
 type probeSpec struct {

@@ -247,6 +247,7 @@ const probeGuidance = {
   stlink: "Kiểm tra bằng STM32CubeProgrammer (chỉ liệt kê probe, không ghi target).",
   jlink: "Kiểm tra bằng J-Link Commander (chỉ ShowEmuList USB, không cập nhật phần mềm probe).",
   "cmsis-dap": "Kiểm tra bằng pyOCD (chỉ liệt kê probe, không halt/flash target).",
+  hid: "Kiểm tra xung đột phần mềm hãng (ví dụ Logitech G HUB) với thiết bị HID — chỉ đọc, không gửi dữ liệu.",
 };
 
 const networkLabels = {
@@ -659,9 +660,18 @@ async function refreshRemote() {
       notes.push(el("p", probeGuidance[probeProfile], "meta"));
       actions.push(button("Kiểm tra " + profileLabels[probeProfile], async () => {
         const result = await api(mesh + "/connections/" + enc(current.id) + "/probe", "POST", { profile: probeProfile });
-        const detail = result.ok
-          ? profileLabels[probeProfile] + " đã nhận đúng serial " + (result.serial || "")
-          : viError(result.error || "Công cụ gốc chưa xác nhận đúng thiết bị.");
+        const warnings = (result.warnings || []).join(" ");
+        let detail;
+        if (probeProfile === "hid") {
+          detail = result.ok
+            ? "Không phát hiện xung đột phần mềm hãng cho thiết bị HID này."
+            : viError(result.error || "Có xung đột phần mềm hãng với thiết bị HID.");
+        } else {
+          detail = result.ok
+            ? profileLabels[probeProfile] + " đã nhận đúng serial " + (result.serial || "")
+            : viError(result.error || "Công cụ gốc chưa xác nhận đúng thiết bị.");
+        }
+        if (warnings) detail += " · " + warnings;
         status("notice", detail, !result.ok, { sticky: true });
       }));
     }

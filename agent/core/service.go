@@ -106,6 +106,12 @@ func Handler(adapter platform.Adapter, options Options) http.Handler {
 		imports, err := adapter.ListImports(r.Context())
 		checks = append(checks, platform.ImportBindingCheck(imports, err))
 		checks = append(checks, platform.ProfileToolChecks()...)
+		devices, deviceErr := adapter.ListLocalDevices(r.Context())
+		if deviceErr != nil {
+			checks = append(checks, platform.Check{Name: "vendor driver conflict", OK: true, Optional: true, Detail: "could not list local devices: " + deviceErr.Error()})
+		} else {
+			checks = append(checks, platform.VendorConflictCheck(devices, platform.DetectVendorSoftware(r.Context())))
+		}
 		if options.ESPCheck != nil {
 			checks = append(checks, options.ESPCheck())
 		}
