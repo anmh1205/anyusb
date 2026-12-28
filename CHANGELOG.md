@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- Debug relay / service tunnel (B2 Phase 1): relay one allowlisted loopback
+  TCP service on the host — pyOCD remote probe (5555), OpenOCD/GDB RSP
+  (3333), J-Link Remote Server (19020), RFC 2217 (4000) or a custom
+  loopback port — to a paired peer over the existing mutual-TLS peer plane.
+  The host keeps an explicit allowlist (`PUT /v1/mesh/services/{name}`,
+  `GET /v1/mesh/services`, `DELETE /v1/mesh/services/{name}`; loopback
+  targets only, never a LAN address). A peer acquires a lease in mode
+  `service` for a shared device (`POST /v1/leases` with `mode: "service"`,
+  `service: "pyocd"`), which withdraws any USB/IP export so the host-side
+  tool can own the probe and blocks USB/IP leases while it is active, then
+  opens `GET /v1/service/{leaseID}` (WebSocket subprotocol
+  `anyusb-service-v1`). Client side: `anyusb forward --peer PEER --device
+  DEVICE --service NAME [--local-port N]` opens a loopback listener, renews
+  the lease, relays each local connection and prints the tool hint (for
+  example `pyocd gdbserver -uremote:127.0.0.1:5555`). Host allowlist is
+  managed with `anyusb service list|allow|remove`. Service leases and
+  tunnels are audited (`service.allow`, `service.remove`,
+  `service.tunnel.open`, `service.tunnel.close`, `service.forward.start`,
+  `service.forward.stop`) and gated by the `service` peer capability; doctor
+  reports optional pyOCD/OpenOCD/J-Link Remote Server tools. Mock e2e only —
+  real probe timing and vendor tools stay pending hardware (M4).
 - Durable audit log: every security-relevant action — lease acquire/release/
   force-release, tunnel attach/reattach/close, connection connect/disconnect/
   attach, ESP job start/finish and monitor, tap toggle/watch, pairing, peer

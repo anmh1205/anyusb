@@ -43,6 +43,8 @@ const usage = `Usage: anyusb [-socket PATH] [-json] COMMAND
   diagnostics
   audit [--since DURATION|RFC3339] [--peer PEER] [--device DEVICE] [--action ACTION] [--limit N]
   peer-policy | peer-policy PEER [--caps view,connect,...] [--devices DEVICE,...] | peer-policy PEER --clear
+  service list | service allow NAME [--port N] [--host H] | service remove NAME
+  forward --peer PEER --device DEVICE --service NAME [--local-port N]
   version
   update [--check] [--yes]
   remote list PEER | remote health PEER | remote log PEER [--lines N]`

@@ -118,6 +118,37 @@ revoking the peer drops its policy. The peer plane enforces the policy on
 shared-device listing, events, leases, tunnels, ESP jobs/logs/monitor, tap,
 doctor and log-tail; a denial answers 403 `acl_denied` and is audited.
 
+### Debug relay / service tunnel
+
+Debug probes over USB/IP pay one USB transfer per SWD/JTAG transaction, and the
+vendor remote servers (pyOCD remote probe on TCP 5555, OpenOCD GDB server on
+3333, J-Link Remote Server on 19020, RFC 2217 on 4000) are plaintext and
+unauthenticated. The service tunnel relays one allowlisted loopback TCP service
+on the host through the paired mutual-TLS peer plane instead:
+
+- The host keeps an explicit allowlist (`services` in `state.json`): name,
+  loopback host (`127.0.0.1` or `::1` only) and port. Presets exist for
+  `pyocd`, `openocd-gdb`, `jlink-remote` and `rfc2217`; custom names require an
+  explicit port. Non-loopback targets are rejected at allowlist time and
+  re-checked before dialing.
+- A peer acquires a lease in mode `service` for a shared device
+  (`POST /v1/leases` with `mode: "service"`, `service: "pyocd"`). The host
+  withdraws any USB/IP export so the host-side tool can own the probe, refuses
+  USB/IP leases while the service lease is active, and gates the lease on the
+  `service` peer capability. The lease renews like a USB/IP lease and expires
+  after 30 seconds without renewal; force-release and release work the same
+  way.
+- `GET /v1/service/{leaseID}` (WebSocket subprotocol `anyusb-service-v1`)
+  relays one active connection per lease to the allowlisted target. The client
+  side (`anyusb forward --peer PEER --device DEVICE --service NAME
+  [--local-port N]`) opens a loopback listener, renews the lease, relays each
+  local connection and prints the tool hint. Service leases, tunnel open/close
+  and forward start/stop are audited.
+
+This is Phase 1 (mock-verified relay); a pure-Go host-side debug engine
+(CMSIS-DAP/ST-Link speaking pyOCD remote-probe or GDB RSP without Python or
+USB/IP) remains Phase 2 and needs real hardware.
+
 ### TCP 3240 access by backend
 
 | Backend | Network control | Limit |

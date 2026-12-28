@@ -190,6 +190,37 @@ func ProfileToolChecks() []Check {
 	return checks
 }
 
+// DebugRelayChecks reports the optional debug tools the service relay fronts
+// (pyOCD remote probe, OpenOCD, J-Link Remote Server) without treating a
+// missing vendor tool as a broken backend.
+func DebugRelayChecks() []Check {
+	tools := []struct {
+		name  string
+		label string
+		names []string
+	}{
+		{"pyocd", "pyOCD remote probe tool", []string{"pyocd", "pyocd.exe"}},
+		{"openocd", "OpenOCD GDB server tool", []string{"openocd", "openocd.exe"}},
+		{"jlink-remote", "J-Link Remote Server tool", []string{"JLinkRemoteServerCL", "JLinkRemoteServerCL.exe", "JLinkRemoteServer"}},
+	}
+	checks := make([]Check, 0, len(tools))
+	for _, tool := range tools {
+		path := ""
+		for _, name := range tool.names {
+			if found, err := exec.LookPath(name); err == nil {
+				path = found
+				break
+			}
+		}
+		detail := "optional " + tool.label + " not installed; the service relay can still front any allowlisted loopback service"
+		if path != "" {
+			detail = "optional " + tool.label + " found at " + path
+		}
+		checks = append(checks, Check{Name: "debug relay " + tool.name, OK: path != "", Optional: true, Detail: detail})
+	}
+	return checks
+}
+
 func containsIdentifier(output, serial string) bool {
 	normalized := strings.NewReplacer(" ", "", "-", "", ":", "", "_", "", ".", "").Replace(strings.ToLower(strings.TrimSpace(serial)))
 	if normalized == "" {

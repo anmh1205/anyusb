@@ -106,6 +106,7 @@ func Handler(adapter platform.Adapter, options Options) http.Handler {
 		imports, err := adapter.ListImports(r.Context())
 		checks = append(checks, platform.ImportBindingCheck(imports, err))
 		checks = append(checks, platform.ProfileToolChecks()...)
+		checks = append(checks, platform.DebugRelayChecks()...)
 		if options.ESPCheck != nil {
 			checks = append(checks, options.ESPCheck())
 		}

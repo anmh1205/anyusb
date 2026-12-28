@@ -70,6 +70,10 @@ func managedCLI(ctx context.Context, c client, command string, args []string, ou
 		return true, auditCommand(ctx, c, args, out, jsonOutput)
 	case "peer-policy":
 		return true, peerPolicyCommand(ctx, c, args, out, jsonOutput)
+	case "service":
+		return true, serviceCommand(ctx, c, args, out, jsonOutput)
+	case "forward":
+		return true, forwardCommand(ctx, c, args, out, jsonOutput)
 	case "desktop-url":
 		if len(args) != 0 {
 			return true, fmt.Errorf("usage: anyusb desktop-url")

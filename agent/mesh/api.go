@@ -131,6 +131,32 @@ func (n *Node) LocalHandler() http.Handler {
 	}))
 	mux.HandleFunc("DELETE /v1/mesh/peers/{peer}/policy", empty(func(r *http.Request) error { return n.clearPeerPolicy(r.PathValue("peer")) }))
 	mux.HandleFunc("GET /v1/mesh/audit", output(func(r *http.Request) ([]AuditRecord, error) { return n.auditQuery(r.URL.Query()) }))
+	mux.HandleFunc("GET /v1/mesh/services", output(func(*http.Request) (ServiceCatalogView, error) { return n.serviceCatalogView(), nil }))
+	mux.HandleFunc("PUT /v1/mesh/services/{name}", output(func(r *http.Request) (ServiceStatus, error) {
+		var input struct {
+			Host string `json:"host"`
+			Port int    `json:"port"`
+		}
+		if err := inputJSON(r, &input); err != nil {
+			return ServiceStatus{}, err
+		}
+		return n.allowService(r.PathValue("name"), input.Host, input.Port)
+	}))
+	mux.HandleFunc("DELETE /v1/mesh/services/{name}", empty(func(r *http.Request) error { return n.removeService(r.PathValue("name")) }))
+	mux.HandleFunc("GET /v1/mesh/forwards", output(func(*http.Request) ([]Forward, error) { return n.forwardViews(), nil }))
+	mux.HandleFunc("POST /v1/mesh/forwards", output(func(r *http.Request) (Forward, error) {
+		var input struct {
+			Peer      string `json:"peer"`
+			Device    string `json:"device"`
+			Service   string `json:"service"`
+			LocalPort int    `json:"local_port"`
+		}
+		if err := inputJSON(r, &input); err != nil {
+			return Forward{}, err
+		}
+		return n.startForward(r.Context(), input.Peer, input.Device, input.Service, input.LocalPort)
+	}))
+	mux.HandleFunc("DELETE /v1/mesh/forwards/{id}", empty(func(r *http.Request) error { return n.stopForward(r.Context(), r.PathValue("id")) }))
 	mux.HandleFunc("GET /v1/mesh/shares", output(func(r *http.Request) ([]SharedDevice, error) { return n.shared(r.Context()) }))
 	mux.HandleFunc("PUT /v1/mesh/shares/{device}", empty(func(r *http.Request) error {
 		err := n.setShared(r.Context(), r.PathValue("device"), true)
@@ -314,6 +340,7 @@ func (n *Node) PeerHandler() http.Handler {
 		var input struct {
 			Device      string
 			Mode        string
+			Service     string
 			ConfirmRisk bool `json:"confirm_risk"`
 		}
 		if err := inputJSON(r, &input); err != nil {
@@ -323,15 +350,28 @@ func (n *Node) PeerHandler() http.Handler {
 		if mode == "" {
 			mode = "usbip"
 		}
-		if mode != "usbip" {
+		if mode != "usbip" && mode != "service" {
 			return Lease{}, fmt.Errorf("%w: unsupported lease mode %q", platform.ErrInvalid, mode)
 		}
 		owner := peerID(r)
 		if err := n.requirePeerCap(owner, leaseCapability(mode), input.Device); err != nil {
 			return Lease{}, err
 		}
-		lease, err := n.acquireWithPolicy(r.Context(), owner, input.Device, mode, input.ConfirmRisk)
-		n.auditRecord(AuditRecord{Actor: owner, Action: "lease.acquire", Device: input.Device, Mode: mode, Result: auditResult(err), Detail: auditDetail(err), RequestID: lease.ID})
+		var lease Lease
+		var err error
+		detail := ""
+		if mode == "service" {
+			service := strings.ToLower(strings.TrimSpace(input.Service))
+			if !serviceNamePattern.MatchString(service) {
+				return Lease{}, fmt.Errorf("%w: service name is required for a service lease", platform.ErrInvalid)
+			}
+			lease, err = n.acquireService(r.Context(), owner, input.Device, service)
+			detail = service + " " + auditDetail(err)
+		} else {
+			lease, err = n.acquireWithPolicy(r.Context(), owner, input.Device, mode, input.ConfirmRisk)
+			detail = auditDetail(err)
+		}
+		n.auditRecord(AuditRecord{Actor: owner, Action: "lease.acquire", Device: input.Device, Mode: mode, Result: auditResult(err), Detail: detail, RequestID: lease.ID})
 		return lease, err
 	}))
 	peer.HandleFunc("PUT /v1/leases/{id}", output(func(r *http.Request) (Lease, error) {
@@ -356,6 +396,7 @@ func (n *Node) PeerHandler() http.Handler {
 		return err
 	}))
 	peer.HandleFunc("GET /v1/tunnel/{id}", func(w http.ResponseWriter, r *http.Request) { n.serveTunnel(w, r, peerID(r), r.PathValue("id")) })
+	peer.HandleFunc("GET /v1/service/{id}", func(w http.ResponseWriter, r *http.Request) { n.serveService(w, r, peerID(r), r.PathValue("id")) })
 	peer.HandleFunc("POST /v1/esp/{device}/jobs", func(w http.ResponseWriter, r *http.Request) {
 		if n.esp == nil {
 			problem(w, platform.ErrUnavailable)

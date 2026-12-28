@@ -19,6 +19,7 @@ type Lease struct {
 	Device     string           `json:"device"`
 	Owner      string           `json:"owner"`
 	Mode       string           `json:"mode"`
+	Service    string           `json:"service,omitempty"`
 	BusID      string           `json:"bus_id,omitempty"`
 	DeviceInfo *platform.Device `json:"device_info,omitempty"`
 	Expires    time.Time        `json:"expires"`
@@ -749,8 +750,10 @@ func (n *Node) reconcile() {
 				n.publishLocked("removed", id)
 				delete(n.inventory, id)
 			}
-			if approved && n.leases[id] == nil && d.Exported {
-				privateUnexports = append(privateUnexports, d.BusID)
+			if approved && d.Exported {
+				if le := n.leases[id]; le == nil || le.Mode == "service" {
+					privateUnexports = append(privateUnexports, d.BusID)
+				}
 			}
 		}
 	}
@@ -766,6 +769,29 @@ func (n *Node) reconcile() {
 		}
 		d := devices[id]
 		approved := d.ID != "" && slices.Contains(n.config.Shares[id], describe(d))
+		if le.Mode == "service" {
+			if approved {
+				deviceInfo := d
+				le.DeviceInfo = &deviceInfo
+			}
+			if le.Closing {
+				delete(n.leases, id)
+				n.publishLocked("released", id)
+				continue
+			}
+			if !approved || !platform.SameIncarnation(d, le.device) {
+				if le.Online {
+					le.Online, le.BusID = false, ""
+					if le.stopTunnel != nil {
+						le.stopTunnel()
+					}
+					n.publishLocked("lost", id)
+				}
+				continue
+			}
+			le.device = d
+			continue
+		}
 		if approved {
 			deviceInfo := d
 			le.DeviceInfo = &deviceInfo

@@ -53,6 +53,7 @@ type config struct {
 	Fences      map[string]LeaseFence       `json:"lease_fences,omitempty"`
 	Taps        map[string]bool             `json:"taps,omitempty"`
 	PeerPolicy  map[string]PeerPolicy       `json:"peer_policy,omitempty"`
+	Services    map[string]ServiceTarget    `json:"services,omitempty"`
 }
 
 const currentStateVersion = 1
@@ -77,6 +78,7 @@ type Node struct {
 	approvals    map[string]approval
 	leases       map[string]*lease
 	connections  map[string]*connection
+	forwards     map[string]*forwardSession
 	subscribers  map[chan Event]struct{}
 	revision     uint64
 	epoch        string
@@ -118,7 +120,7 @@ func New(ctx context.Context, adapter platform.Adapter, dir, name, advertised, b
 		ctx: ctx, adapter: adapter, dir: dir, name: name, address: advertised, backend: backend,
 		cert: cert, id: fingerprint(cert.Certificate[0]), epoch: randomID(),
 		pending: make(map[string]pairSession), approvals: make(map[string]approval), leases: make(map[string]*lease),
-		connections: make(map[string]*connection), subscribers: make(map[chan Event]struct{}),
+		connections: make(map[string]*connection), forwards: make(map[string]*forwardSession), subscribers: make(map[chan Event]struct{}),
 		inventory: make(map[string]platform.Device), clock: realClock{}, retryPolicy: DefaultRetryPolicy(),
 		generations: make(map[string]uint64), audit: newAuditLog(dir),
 	}
@@ -154,6 +156,9 @@ func New(ctx context.Context, adapter platform.Adapter, dir, name, advertised, b
 	}
 	if n.config.PeerPolicy == nil {
 		n.config.PeerPolicy = make(map[string]PeerPolicy)
+	}
+	if n.config.Services == nil {
+		n.config.Services = make(map[string]ServiceTarget)
 	}
 	for _, fence := range n.config.Fences {
 		n.generations[fence.Device] = max(n.generations[fence.Device], fence.Generation)
