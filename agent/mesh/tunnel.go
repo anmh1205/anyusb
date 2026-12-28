@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -673,11 +674,29 @@ func (n *Node) ensureImport(ctx context.Context, address, port string, le Lease,
 	if !canAttach || !le.Online || le.BusID == "" {
 		return nil, false, nil
 	}
-	imported, err := n.adapter.Attach(ctx, address, le.BusID)
+	imported, err := attachImport(ctx, n.adapter, address, le.BusID, attachOptionsFor(le.DeviceInfo))
 	if err != nil {
 		return nil, false, err
 	}
 	return &imported, true, nil
+}
+
+// attachOptionsFor selects the low-latency receive mode for HID devices:
+// usbip-win2's default zero-copy receive path adds latency to interrupt IN
+// transfers, and the upstream recommendation for HID/interrupt-IN devices is
+// --receive-mode=low-latency (usbip-win2 issue #187).
+func attachOptionsFor(device *platform.Device) platform.AttachOptions {
+	if device != nil && slices.Contains(device.Profiles, "hid") {
+		return platform.AttachOptions{ReceiveMode: platform.ReceiveModeLowLatency}
+	}
+	return platform.AttachOptions{}
+}
+
+func attachImport(ctx context.Context, adapter platform.Adapter, address, busID string, options platform.AttachOptions) (platform.Import, error) {
+	if configurable, ok := adapter.(platform.AttachOptionsAdapter); ok {
+		return configurable.AttachWithOptions(ctx, address, busID, options)
+	}
+	return adapter.Attach(ctx, address, busID)
 }
 
 func (n *Node) setConnection(session *connection, state string, imported *platform.Import, fresh bool) {

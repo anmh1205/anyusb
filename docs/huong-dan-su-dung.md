@@ -88,7 +88,29 @@ chưa có, lệnh báo "no release published on GitHub yet" và không đổi g�
 máy. Cách cập nhật thay thế: tải installer mới từ trang phát hành và chạy
 lại (installer tự nâng cấp, giữ nguyên ghép cặp).
 
-## 7. Giới hạn đã biết
+## 7. Tinh chỉnh usbip-win2 (tùy chọn, không bắt buộc)
+
+Mặc định driver usbip-win2 tự thử nối lại thiết bị khoảng 20 lần trong ~2 giờ
+rồi dừng. Nếu máy nhận cần tự nối lại lâu hơn (ví dụ máy kia tắt qua đêm), có
+thể bật preset **tùy chọn** — thao tác này đổi registry của driver bên thứ ba
+`usbip2_ude` và chỉ chạy khi bạn tự gõ lệnh (installer desktop không tự đổi;
+script cài thủ công chỉ đổi khi thêm `-UsbipWin2ReattachPreset`):
+
+```powershell
+# Xem giá trị hiện tại (chỉ đọc)
+.\scripts\usbip-win2-preset.ps1 -Action status
+# Bật preset (cần PowerShell Run as administrator; tự lưu giá trị cũ để hoàn tác)
+.\scripts\usbip-win2-preset.ps1 -Action apply
+# Hoàn tác về giá trị cũ
+.\scripts\usbip-win2-preset.ps1 -Action revert
+```
+
+Preset đặt `ReattachFirstDelay=5`, `ReattachMaxAttempts=1000`; cần khởi động
+lại Windows (hoặc nạp lại driver) để có hiệu lực. Với thiết bị HID, AnyUSB tự
+dùng chế độ nhận `low-latency` của usbip-win2 khi gắn thiết bị (không đổi
+registry). Chi tiết và nguồn đối chiếu: [usbip-win2 tuning](usbip-win2-tuning.md).
+
+## 8. Giới hạn đã biết
 
 - Chưa test toàn bộ thiết bị: ST-Link/J-Link/CMSIS-DAP, CDC-NCM, mạng USB,
   âm thanh/video vẫn ở trạng thái "chưa xác minh" — dùng được nhưng chưa có

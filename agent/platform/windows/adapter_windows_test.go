@@ -295,3 +295,47 @@ func TestTailscaleCheckStates(t *testing.T) {
 		}
 	}
 }
+
+func TestAttachArgsSelectsReceiveMode(t *testing.T) {
+	base := attachArgs("3240", "127.0.0.1", "1-4", platform.AttachOptions{})
+	want := []string{"--tcp-port", "3240", "attach", "--remote", "127.0.0.1", "--bus-id", "1-4", "--once", "--terse"}
+	if strings.Join(base, " ") != strings.Join(want, " ") {
+		t.Fatalf("default attach args = %v, want %v", base, want)
+	}
+	lowLatency := attachArgs("3240", "127.0.0.1", "1-4", platform.AttachOptions{ReceiveMode: platform.ReceiveModeLowLatency})
+	if lowLatency[len(lowLatency)-1] != "--receive-mode=low-latency" {
+		t.Fatalf("low-latency attach args = %v", lowLatency)
+	}
+	zeroCopy := attachArgs("3240", "127.0.0.1", "1-4", platform.AttachOptions{ReceiveMode: platform.ReceiveModeZeroCopy})
+	if strings.Join(zeroCopy, " ") != strings.Join(want, " ") {
+		t.Fatalf("zero-copy attach args = %v, want %v", zeroCopy, want)
+	}
+}
+
+func TestReattachPresetCheckValues(t *testing.T) {
+	cases := []struct {
+		name     string
+		first    uint64
+		attempts uint64
+		err      error
+		detail   string
+	}{
+		{"missing", 0, 0, errors.New("not found"), "not readable"},
+		{"default", 30, 20, nil, "defaults are 30s/20"},
+		{"preset", 5, 1000, nil, "opt-in preset active"},
+		{"custom", 7, 100, nil, "ReattachFirstDelay=7s, ReattachMaxAttempts=100"},
+	}
+	for _, item := range cases {
+		got := reattachPresetCheckValues(item.first, item.attempts, item.err)
+		if !got.OK || !got.Optional || !strings.Contains(got.Detail, item.detail) {
+			t.Fatalf("%s: check = %+v, want detail containing %q", item.name, got, item.detail)
+		}
+	}
+}
+
+func TestReattachPresetCheckReadsRegistry(t *testing.T) {
+	got := reattachPresetCheck()
+	if !got.OK || !got.Optional || got.Name != "usbip-win2 reattach preset" || got.Detail == "" {
+		t.Fatalf("live reattach preset check = %+v", got)
+	}
+}

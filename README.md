@@ -12,6 +12,8 @@ uses the operating system's USB/IP driver to attach a remote device locally.
 - End-user guide in Vietnamese: [hướng dẫn sử dụng](docs/huong-dan-su-dung.md).
 - Field anti-patterns to re-check before deploying or debugging:
   [anti-patterns](docs/anti-patterns.md).
+- Windows client tuning (opt-in usbip-win2 reattach preset and low-latency
+  receive mode for HID): [usbip-win2 tuning](docs/usbip-win2-tuning.md).
 - GitHub Actions runs the test suite on Windows and Ubuntu, but the
   organization's Actions billing is currently exhausted, so treat local
   `go build ./... && go vet ./... && go test ./...` as the acceptance gate.
@@ -139,6 +141,11 @@ the signed upstream installers. Reboot if requested. Remote ESP operations use
 the built-in pure-Go bootloader and serial engine inside `anyusbd`, so no Python
 environment or `esptool` install is required. Use `-PeerSources`
 to enable an inbound Windows Firewall rule scoped to the intended peer addresses.
+The opt-in `-UsbipWin2ReattachPreset` switch writes the third-party usbip-win2
+reattach values (`ReattachFirstDelay=5`, `ReattachMaxAttempts=1000`) to the
+driver registry; it is off by default and can be reverted with
+`scripts/usbip-win2-preset.ps1 -Action revert`. See
+[usbip-win2 tuning](docs/usbip-win2-tuning.md).
 
 ## Pair and share
 

@@ -483,6 +483,10 @@ func (a *Adapter) ListRemote(ctx context.Context, endpoint string) ([]platform.R
 }
 
 func (a *Adapter) Attach(ctx context.Context, endpoint, busID string) (platform.Import, error) {
+	return a.AttachWithOptions(ctx, endpoint, busID, platform.AttachOptions{})
+}
+
+func (a *Adapter) AttachWithOptions(ctx context.Context, endpoint, busID string, options platform.AttachOptions) (platform.Import, error) {
 	host, service, err := platform.USBIPEndpoint(endpoint)
 	if err != nil || !platform.BusIDPattern.MatchString(busID) {
 		return platform.Import{}, fmt.Errorf("%w: invalid USB/IP endpoint or busid", platform.ErrInvalid)
@@ -496,7 +500,7 @@ func (a *Adapter) Attach(ctx context.Context, endpoint, busID string) (platform.
 			return device, nil
 		}
 	}
-	out, err := run(ctx, "usbip-win2", a.client, nil, "--tcp-port", service, "attach", "--remote", host, "--bus-id", busID, "--once", "--terse")
+	out, err := run(ctx, "usbip-win2", a.client, nil, attachArgs(service, host, busID, options)...)
 	if err != nil {
 		return platform.Import{}, err
 	}
@@ -505,6 +509,14 @@ func (a *Adapter) Attach(ctx context.Context, endpoint, busID string) (platform.
 		return platform.Import{}, fmt.Errorf("%w: attach did not report a valid virtual port; list imports before retrying", platform.ErrConflict)
 	}
 	return platform.Import{Port: port, State: "attached", RemoteHost: host, RemotePort: service, RemoteBusID: busID}, nil
+}
+
+func attachArgs(service, host, busID string, options platform.AttachOptions) []string {
+	args := []string{"--tcp-port", service, "attach", "--remote", host, "--bus-id", busID, "--once", "--terse"}
+	if options.ReceiveMode == platform.ReceiveModeLowLatency {
+		args = append(args, "--receive-mode=low-latency")
+	}
+	return args
 }
 
 func (a *Adapter) ListImports(ctx context.Context) ([]platform.Import, error) {
@@ -775,6 +787,7 @@ func (a *Adapter) Doctor(ctx context.Context) []platform.Check {
 		state, err := run(ctx, "sc.exe", sc, nil, "query", name)
 		checks = append(checks, windowsServiceCheck(name, state, err))
 	}
+	checks = append(checks, reattachPresetCheck())
 	socket, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "tcp", "127.0.0.1:3240")
 	if socket != nil {
 		socket.Close()
@@ -817,6 +830,36 @@ func tailscaleCheck(output string, err error) platform.Check {
 	default:
 		return platform.Check{Name: "Tailscale address", OK: true, Detail: "Tailscale adapter not present; LAN-only operation"}
 	}
+}
+
+const usbipWin2ParametersKey = `SYSTEM\CurrentControlSet\Services\usbip2_ude\Parameters`
+
+func reattachPresetCheck() platform.Check {
+	key, err := registry.OpenKey(registry.LOCAL_MACHINE, usbipWin2ParametersKey, registry.QUERY_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return reattachPresetCheckValues(0, 0, err)
+	}
+	defer key.Close()
+	first, _, err := key.GetIntegerValue("ReattachFirstDelay")
+	var attempts uint64
+	if err == nil {
+		attempts, _, err = key.GetIntegerValue("ReattachMaxAttempts")
+	}
+	return reattachPresetCheckValues(first, attempts, err)
+}
+
+func reattachPresetCheckValues(first, attempts uint64, err error) platform.Check {
+	check := platform.Check{Name: "usbip-win2 reattach preset", OK: true, Optional: true}
+	if err != nil {
+		check.Detail = "usbip2_ude reattach values not readable; driver may not be installed"
+		return check
+	}
+	if first == 5 && attempts == 1000 {
+		check.Detail = "opt-in preset active: ReattachFirstDelay=5s, ReattachMaxAttempts=1000 (driver caps attempts to its 72h total-delay ceiling)"
+		return check
+	}
+	check.Detail = fmt.Sprintf("driver values ReattachFirstDelay=%ds, ReattachMaxAttempts=%d; defaults are 30s/20 (~2h). Opt-in preset: scripts/usbip-win2-preset.ps1 -Action apply", first, attempts)
+	return check
 }
 
 func windowsServiceCheck(name, state string, err error) platform.Check {

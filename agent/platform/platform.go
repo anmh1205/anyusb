@@ -85,6 +85,23 @@ type HotplugEvent struct {
 	Device Device `json:"device"`
 }
 
+const (
+	ReceiveModeZeroCopy   = "zero-copy"
+	ReceiveModeLowLatency = "low-latency"
+)
+
+// AttachOptions carries per-import client options. The zero value keeps the
+// backend defaults.
+type AttachOptions struct {
+	ReceiveMode string
+}
+
+// AttachOptionsAdapter is implemented by backends that can tune one import
+// without changing the shared Adapter contract.
+type AttachOptionsAdapter interface {
+	AttachWithOptions(context.Context, string, string, AttachOptions) (Import, error)
+}
+
 type Check struct {
 	Name     string `json:"name"`
 	OK       bool   `json:"ok"`
