@@ -467,7 +467,10 @@ raw passthrough cannot meet the accepted workload.
 
 Add rows; do not replace exact models with a single family row. A passing
 ST-LINK/V2.1 row does not automatically cover STLINK-V3, and a current WinUSB
-J-Link row does not cover legacy SEGGER-driver models.
+J-Link row does not cover legacy SEGGER-driver models. For concrete models to
+put in the matrix, see the upstream candidate list in
+[test-report/upstream-tested-devices.md](test-report/upstream-tested-devices.md);
+upstream results are candidates only and never upgrade a row here.
 
 ## Stop and reconsider conditions
 
@@ -506,6 +509,8 @@ The milestone is complete only when all of the following are true:
 
 - [Linux USB/IP protocol and tools](https://docs.kernel.org/usb/usbip_protocol.html)
 - [usbipd-win tested devices](https://github.com/dorssel/usbipd-win/wiki/Tested-Devices)
-- [usbip-win2 client](https://github.com/vadimgrn/usbip-win2)
+- [usbip-win2 client](https://github.com/vadimgrn/usbip-win2) and its
+  [known working devices](https://github.com/vadimgrn/usbip-win2/wiki/Home)
+- [Upstream tested devices — AnyUSB candidate list](test-report/upstream-tested-devices.md)
 - [ST-LINK Windows USB driver and interface descriptions](https://www.st.com/en/development-tools/stsw-link009.html)
 - [SEGGER J-Link Remote Server](https://www.segger.com/products/debug-probes/j-link/tools/j-link-remote-server/)
