@@ -7,7 +7,8 @@ param(
     [switch] $KeepStockUsbipRule,
     [switch] $DesktopInstaller,
     [switch] $Desktop,
-    [switch] $Upgrade
+    [switch] $Upgrade,
+    [switch] $UsbipWin2ReattachPreset
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -43,6 +44,9 @@ $assets = @(
 )
 foreach ($asset in $assets) {
     Write-Host "$($asset.Name) installs $($asset.Description)."
+}
+if ($UsbipWin2ReattachPreset) {
+    Write-Host 'Apply the opt-in usbip-win2 reattach preset: ReattachFirstDelay=5, ReattachMaxAttempts=1000 in HKLM\SYSTEM\CurrentControlSet\Services\usbip2_ude\Parameters (third-party driver registry change; revert with scripts\usbip-win2-preset.ps1 -Action revert).'
 }
 if (!$KeepStockUsbipRule) { Write-Host 'Disable the upstream inbound usbipd rule for managed mode.' }
 if ($PeerSources.Count -gt 0) {
@@ -92,6 +96,12 @@ foreach ($asset in $assets) {
 }
 } finally {
     Remove-Item -LiteralPath $download -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+if ($UsbipWin2ReattachPreset) {
+    $presetScript = Join-Path $PSScriptRoot 'usbip-win2-preset.ps1'
+    if (!(Test-Path -LiteralPath $presetScript -PathType Leaf)) { throw "Missing $presetScript" }
+    & $presetScript -Action apply
 }
 
 if (!$KeepStockUsbipRule) {

@@ -57,7 +57,8 @@ def package_windows(args, workspace):
     binaries = ROOT / "dist" / "windows-amd64"
     for name in ("anyusbd.exe", "anyusb.exe"):
         shutil.copy2(binaries / name, tree / name)
-    shutil.copy2(ROOT / "scripts" / "install-windows.ps1", tree / "install-windows.ps1")
+    for script in ("install-windows.ps1", "usbip-win2-preset.ps1"):
+        shutil.copy2(ROOT / "scripts" / script, tree / script)
     png = ICON.read_bytes()
     ico = struct.pack("<HHHBBBBHHII", 0, 1, 1, 64, 64, 0, 0, 1, 32, len(png), 22) + png
     (tree / "anyusb.ico").write_bytes(ico)

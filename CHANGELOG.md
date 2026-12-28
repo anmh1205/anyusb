@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- usbip-win2 tuning (G3): the Windows client now attaches HID devices with
+  `usbip.exe --receive-mode=low-latency` (upstream recommendation for
+  interrupt IN, usbip-win2 #187); other devices keep the default zero-copy
+  mode. The opt-in `scripts/usbip-win2-preset.ps1` (`-Action status|apply|revert`)
+  and the installer switch `-UsbipWin2ReattachPreset` (default off) can set
+  `ReattachFirstDelay=5` and `ReattachMaxAttempts=1000` in the third-party
+  `usbip2_ude` driver registry, with a backup for revert; the desktop
+  installer never enables it. `anyusb doctor` reports the current reattach
+  values as an optional check. Details and sources: `docs/usbip-win2-tuning.md`.
 - Usage metrics for the dashboard: the agent now accumulates real usage
   counters from its own event stream — device attach/reattach/disconnect
   counts per local day, how long each device stayed attached, and
