@@ -1,5 +1,5 @@
-<!-- Vendored from anylabvn `sdk/go/anylab` (contract v1.0.0, branch
-story/platform-integration @ 95810e8) so this public repo builds without an
+<!-- Vendored from anylabvn `sdk/go/anylab` (contract v1.0.4, branch
+story/platform-integration @ 73e062f) so this public repo builds without an
 external dependency; the contract test vectors live under testdata/. Keep
 this copy in sync when the contract moves. -->
 

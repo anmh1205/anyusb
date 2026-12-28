@@ -33,7 +33,8 @@ type ActivationRequestFile struct {
 	CreatedAt string         `json:"created_at"`
 }
 
-// ActivationGrantPayload is the signed grant value.
+// ActivationGrantPayload is the signed grant value a server returns for an
+// offline activation request (contract 04).
 type ActivationGrantPayload struct {
 	ActivationID string          `json:"activation_id"`
 	Nonce        string          `json:"nonce"`
@@ -41,6 +42,10 @@ type ActivationGrantPayload struct {
 	Device       DeviceIdentity  `json:"device"`
 	License      json.RawMessage `json:"license"` // complete signed license envelope
 	Signing      SigningBlock    `json:"signing"`
+	// ActivationToken is the scoped act_… token for this activation so the
+	// device can heartbeat (and deactivate) once it comes online (contract
+	// 04, v1.0.4). Older grants may not carry it.
+	ActivationToken string `json:"activation_token,omitempty"`
 }
 
 // GrantVerdict reports the outcome of importing an offline grant.

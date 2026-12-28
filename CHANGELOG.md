@@ -17,7 +17,13 @@
   on a fresh machine; `update --check` reports the real build version; device
   login uses the server's default `anylab-cli` client id;
   `anylab.product.toml` declares only the shipped Windows/Linux platforms;
-  `scripts/build.ps1` builds `cmd/anylab` too.
+  `scripts/build.ps1` builds `cmd/anylab` too. Offline grant import now
+  stores the grant's `activation_token` (contract v1.0.4) in the activation
+  record instead of an empty token, so heartbeat and deactivation work for
+  offline-activated devices as well; the vendored SDK carries the v1.0.4
+  `ActivationGrantPayload.activation_token` field, older grants without it
+  still import, and the CLI refuses heartbeat/deactivate with a clear error
+  when no token is stored.
 
 - Usage metrics for the dashboard: the agent now accumulates real usage
   counters from its own event stream — device attach/reattach/disconnect
