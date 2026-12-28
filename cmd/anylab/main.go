@@ -221,6 +221,9 @@ func runDeactivate(ctx context.Context, client *http.Client, endpoint string, ar
 		}
 		token = record.Token
 	}
+	if token == "" {
+		fail(errors.New("no activation token is stored for this activation; pass --token or re-activate"))
+	}
 	if err := anylab.Deactivate(ctx, client, endpoint, activationID, token); err != nil {
 		fail(err)
 	}
@@ -231,6 +234,9 @@ func runHeartbeat(ctx context.Context, client *http.Client, endpoint string) {
 	record, err := anylab.LoadStoredActivation()
 	if err != nil {
 		fail(err)
+	}
+	if record.Token == "" {
+		fail(errors.New("no activation token is stored for this activation; re-activate to obtain one"))
 	}
 	raw, err := anylab.Heartbeat(ctx, client, endpoint, record.ID, record.Token)
 	if err != nil {

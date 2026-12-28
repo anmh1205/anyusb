@@ -6,6 +6,7 @@ package anylab
 // credential store.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -137,8 +138,12 @@ func TestActivateByKeyVerifiesLicenseBeforeStoring(t *testing.T) {
 	if !ok {
 		t.Fatal("activation record was not stored")
 	}
-	if !strings.Contains(record, "act_test") {
-		t.Fatalf("activation record missing the activation id: %s", record)
+	var stored StoredActivation
+	if err := json.Unmarshal([]byte(record), &stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored.ID != "act_test" || stored.License != "lic_01JRXK8M9Q2WB6N4G1Y3Z5A7CD" || stored.Token != "act_token" || stored.Offline {
+		t.Fatalf("stored activation = %+v", stored)
 	}
 }
 
@@ -195,6 +200,135 @@ func TestImportOfflineGrant(t *testing.T) {
 	}
 	if _, pending := store.values[storeNonce]; pending {
 		t.Fatal("the nonce must be consumed after a successful import")
+	}
+}
+
+func signedOfflineGrant(t *testing.T, signer runtimeSigner, identity DeviceIdentity, nonce, activationToken string) []byte {
+	t.Helper()
+	licensePayload := map[string]any{
+		"id":         "lic_offline_anyusb",
+		"product":    "anyusb",
+		"plan":       "pro",
+		"subject":    map[string]any{"type": "account", "id": "user_01JTEST"},
+		"issued_at":  "2026-12-01T00:00:00Z",
+		"not_before": nil,
+		"expires_at": nil,
+		"grace_days": num(0),
+		"seat_limit": num(3),
+		"entitlements": []any{
+			map[string]any{"code": "anyusb.debug_relay", "limit": nil},
+		},
+		"options": map[string]any{"offline_activation": true},
+		"signing": map[string]any{"alg": "Ed25519", "key_id": TestKeyID},
+	}
+	licenseEnvelope := signer.envelope(t, LicenseSchema, "license", licensePayload)
+	var licenseRaw map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(licenseEnvelope))
+	decoder.UseNumber()
+	if err := decoder.Decode(&licenseRaw); err != nil {
+		t.Fatal(err)
+	}
+	grantPayload := map[string]any{
+		"activation_id": "act_offline",
+		"nonce":         nonce,
+		"expires_at":    "2027-01-26T00:00:00Z",
+		"device":        map[string]any{"fingerprint": identity.Fingerprint, "name": identity.Name, "os": identity.OS},
+		"license":       licenseRaw,
+		"signing":       map[string]any{"alg": "Ed25519", "key_id": TestKeyID},
+	}
+	if activationToken != "" {
+		grantPayload["activation_token"] = activationToken
+	}
+	return signer.envelope(t, GrantSchema, "grant", grantPayload)
+}
+
+func TestImportOfflineGrantStoresActivationToken(t *testing.T) {
+	store := withMemoryStore(t)
+	signer := newRuntimeSigner(t)
+	ring := signer.keyring(t)
+	identity := DeviceIdentity{Fingerprint: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f9e8d7c6b5a4938271605f4e3d2c1b0", Name: "Offline Bench", OS: "windows"}
+	const nonce = "dGVzdC1ub25jZTEyMzQ1Ng"
+	if err := store.Save(storeNonce, nonce); err != nil {
+		t.Fatal(err)
+	}
+	grant := signedOfflineGrant(t, signer, identity, nonce, "act_token_offline")
+	path := filepath.Join(t.TempDir(), "grant.json")
+	if err := os.WriteFile(path, grant, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	verdict, err := ImportOfflineGrant(path, ring, identity, time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if verdict.Status != StatusValid {
+		t.Fatalf("grant verdict = %s (%s)", verdict.Status, verdict.Reason)
+	}
+	record, err := LoadStoredActivation()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.ID != "act_offline" || record.License != "lic_offline_anyusb" || record.Token != "act_token_offline" || !record.Offline {
+		t.Fatalf("stored activation = %+v", record)
+	}
+	if _, pending := store.values[storeNonce]; pending {
+		t.Fatal("the nonce must be consumed after a successful import")
+	}
+	// The stored token authenticates heartbeat and deactivation once online.
+	var heartbeatAuth, deactivateAuth string
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/activations/act_offline/heartbeat":
+			heartbeatAuth = r.Header.Get("Authorization")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"status":"active"}`))
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1/activations/act_offline":
+			deactivateAuth = r.Header.Get("Authorization")
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := Heartbeat(ctx, server.Client(), server.URL, record.ID, record.Token); err != nil {
+		t.Fatal(err)
+	}
+	if err := Deactivate(ctx, server.Client(), server.URL, record.ID, record.Token); err != nil {
+		t.Fatal(err)
+	}
+	if heartbeatAuth != "Bearer act_token_offline" || deactivateAuth != "Bearer act_token_offline" {
+		t.Fatalf("heartbeat auth = %q, deactivate auth = %q", heartbeatAuth, deactivateAuth)
+	}
+}
+
+func TestImportOfflineGrantWithoutTokenStillImports(t *testing.T) {
+	store := withMemoryStore(t)
+	signer := newRuntimeSigner(t)
+	ring := signer.keyring(t)
+	identity := DeviceIdentity{Fingerprint: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f9e8d7c6b5a4938271605f4e3d2c1b0", Name: "Offline Bench", OS: "windows"}
+	const nonce = "dGVzdC1ub25jZTEyMzQ1Ng"
+	if err := store.Save(storeNonce, nonce); err != nil {
+		t.Fatal(err)
+	}
+	grant := signedOfflineGrant(t, signer, identity, nonce, "")
+	path := filepath.Join(t.TempDir(), "grant.json")
+	if err := os.WriteFile(path, grant, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	verdict, err := ImportOfflineGrant(path, ring, identity, time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if verdict.Status != StatusValid {
+		t.Fatalf("grant verdict = %s (%s)", verdict.Status, verdict.Reason)
+	}
+	record, err := LoadStoredActivation()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.ID != "act_offline" || record.Token != "" || !record.Offline {
+		t.Fatalf("stored activation = %+v", record)
 	}
 }
 

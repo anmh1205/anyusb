@@ -139,7 +139,7 @@ func ImportOfflineGrant(path string, keyring *Keyring, identity DeviceIdentity, 
 	if err := SaveToken(storeLicenseDoc, string(verdict.Grant.License)); err != nil {
 		return verdict, err
 	}
-	record, err := json.Marshal(StoredActivation{ID: verdict.Grant.ActivationID, License: verdict.License.ID, Token: "", Offline: true})
+	record, err := json.Marshal(StoredActivation{ID: verdict.Grant.ActivationID, License: verdict.License.ID, Token: verdict.Grant.ActivationToken, Offline: true})
 	if err != nil {
 		return verdict, err
 	}
