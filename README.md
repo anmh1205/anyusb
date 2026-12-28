@@ -237,9 +237,11 @@ anyusb reset PEER DEVICE
 anyusb monitor PEER DEVICE --baud 115200
 ```
 
-Use `--port` for a board with multiple host serial interfaces. The web UI
-supports firmware selection, flash progress, serial input, baud, DTR and RTS.
-The host reserves the device until a running ESP operation finishes.
+Use `--port` for a board with multiple host serial interfaces. ESP operations
+run from the CLI; the local web UI covers native USB forwarding (sharing,
+pairing, connect/disconnect, remote monitor/tap and diagnostics) and does not
+offer a firmware upload workflow. The host reserves the device until a running
+ESP operation finishes.
 
 See the [architecture](docs/architecture.md), [peer API](docs/api/openapi.json),
 [software verification](docs/test-report/phase1-software.md), and
