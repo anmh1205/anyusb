@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Security model page (G1): `docs/security.md` documents the TLS 1.3 +
+  CPace pairing, pinned Ed25519 identities, lease-authorized tunnel, local
+  control-plane protections, and — explicitly — what AnyUSB does not protect
+  (stock USB/IP on TCP 3240, paired-peer trust, local admin/root, the desktop
+  pipe tradeoff for local interactive users, device-level security, data at
+  rest, network metadata, availability, third-party drivers and installer
+  supply chain). Linked from the README, the Vietnamese user guide and the
+  architecture document.
 - Usage metrics for the dashboard: the agent now accumulates real usage
   counters from its own event stream — device attach/reattach/disconnect
   counts per local day, how long each device stayed attached, and

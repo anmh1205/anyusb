@@ -69,6 +69,9 @@ Concrete additive fields and local managed endpoints are illustrated in the
 
 ## Control plane and leases
 
+The [security model](security.md) describes the TLS 1.3 and CPace pairing
+guarantees, the lease-authorized tunnel, and what AnyUSB does not protect.
+
 LAN mDNS advertises control-plane endpoints. Remote peers can enter a host, IP,
 or Tailscale MagicDNS name. Pairing pins each peer's long-lived identity key. A
 versioned HTTPS API provides snapshots and mutations. A WebSocket carries device
