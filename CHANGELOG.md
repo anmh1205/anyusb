@@ -10,7 +10,10 @@
   `ReattachFirstDelay=5` and `ReattachMaxAttempts=1000` in the third-party
   `usbip2_ude` driver registry, with a backup for revert; the desktop
   installer never enables it. `anyusb doctor` reports the current reattach
-  values as an optional check. Details and sources: `docs/usbip-win2-tuning.md`.
+  values as an optional check. The Windows release archives built by
+  `scripts/release.ps1` now ship `usbip-win2-preset.ps1` next to
+  `install-windows.ps1`, so `-UsbipWin2ReattachPreset` works from the zip.
+  Details and sources: `docs/usbip-win2-tuning.md`.
 - Usage metrics for the dashboard: the agent now accumulates real usage
   counters from its own event stream — device attach/reattach/disconnect
   counts per local day, how long each device stayed attached, and
