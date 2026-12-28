@@ -30,7 +30,7 @@ try {
             $extension = '.exe'
             $archiveName = "anyusb-v$Version-$target.zip"
             $archivePath = Join-Path $releaseDir $archiveName
-            Compress-Archive -Path (Join-Path $binDir "anyusbd$extension"), (Join-Path $binDir "anyusb$extension"), (Join-Path $PSScriptRoot 'install-windows.ps1') -DestinationPath $archivePath -Force
+            Compress-Archive -Path (Join-Path $binDir "anyusbd$extension"), (Join-Path $binDir "anyusb$extension"), (Join-Path $PSScriptRoot 'install-windows.ps1'), (Join-Path $PSScriptRoot 'usbip-win2-preset.ps1') -DestinationPath $archivePath -Force
         } else {
             $archiveName = "anyusb-v$Version-$target.tar.gz"
             $archivePath = Join-Path $releaseDir $archiveName
