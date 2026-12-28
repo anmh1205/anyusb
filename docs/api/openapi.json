@@ -907,7 +907,11 @@
             "type": "string"
           },
           "mode": {
-            "const": "usbip"
+            "type": "string",
+            "enum": [
+              "usbip",
+              "service"
+            ]
           },
           "bus_id": {
             "type": "string"
@@ -924,6 +928,10 @@
           },
           "closing": {
             "type": "boolean"
+          },
+          "service": {
+            "type": "string",
+            "description": "Allowlisted service name for mode service."
           }
         }
       },

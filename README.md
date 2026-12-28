@@ -59,6 +59,15 @@ anyusb peer-policy                       # xem chính sách từng peer (mặc �
 anyusb peer-policy <PEER> --caps view,connect --devices <DEVICE_ID>   # giới hạn cap/thiết bị
 anyusb peer-policy <PEER> --clear        # bỏ giới hạn
 
+# 9) Debug relay (service tunnel) — đưa dịch vụ debug loopback của máy cắm
+#    probe qua kênh mTLS đã ghép cặp (pyOCD remote probe, GDB RSP, J-Link
+#    Remote Server, RFC 2217):
+anyusb service allow pyocd               # trên máy cắm probe: cho phép 127.0.0.1:5555
+anyusb service list                      # xem allowlist + lease đang dùng
+anyusb forward --peer <PEER> --device <DEVICE_ID> --service pyocd   # trên máy debug
+#    → in ra địa chỉ 127.0.0.1:<port> + gợi ý lệnh, ví dụ:
+#      pyocd gdbserver -uremote:127.0.0.1:<port>
+
 # Ngắt: anyusb disconnect --connection <ID>  rồi  anyusb unshare --managed <DEVICE_ID>
 ```
 
@@ -189,6 +198,19 @@ restricts one paired peer to the listed capabilities (`view`, `connect`, `esp`,
 `monitor`, `tap`, `doctor`, `log`, `service`) and devices, and `--clear`
 restores full access. A peer without a policy keeps full access, and denials
 answer 403 `acl_denied`.
+
+Debug relay (service tunnel): the host allowlists loopback debug services with
+`anyusb service allow pyocd` (presets: `pyocd` 5555, `openocd-gdb` 3333,
+`jlink-remote` 19020, `rfc2217` 4000; `--port N` for another loopback port),
+lists them with `anyusb service list` and removes them with `anyusb service
+remove NAME`. On the client, `anyusb forward --peer PEER --device DEVICE
+--service NAME [--local-port N]` opens a loopback listener, acquires a lease in
+mode `service` for the shared device (which withdraws any USB/IP export so the
+host-side tool can own the probe), relays each local connection through the
+paired TLS channel and prints the tool hint, for example `pyocd gdbserver
+-uremote:127.0.0.1:5555` or `gdb -ex "target remote 127.0.0.1:3333"`. Only
+loopback targets are accepted; the `service` capability gates the relay for
+restricted peers.
 
 For development without USB hardware, start an isolated mock agent. For example,
 on Windows PowerShell:
