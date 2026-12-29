@@ -1,0 +1,147 @@
+{
+  "repository": "anmh1205/anyusb",
+  "baseline": "f53916ec6f98aa301d60d0b197fa4088065d3832",
+  "status": "PROPOSED",
+  "cases": [
+    {
+      "id": "A101",
+      "wave": "W01",
+      "read": "agent/platform/device.go agent/platform/classifier.go",
+      "action": "Separate physical identity, interface and current address. Report ambiguous twins with enough topology for deliberate selection.",
+      "proof": "Swap two serial-less units. No automatic reassignment by port or VID/PID."
+    },
+    {
+      "id": "A102",
+      "wave": "W01",
+      "read": "agent/platform/windows/adapter_windows.go",
+      "action": "Return structured inventory errors, driver and function binding details. Include the native tool version and localized hints.",
+      "proof": "Simulate failed enumeration, driver pending and success with a new COM. Only the third is ready."
+    },
+    {
+      "id": "A103",
+      "wave": "W01",
+      "read": "agent/platform/linux/doctor.go agent/platform/linux/imports.go",
+      "action": "Explain kernel support, virtual controller, permissions, imported bus and tty mapping independently.",
+      "proof": "A stale imported device and an inaccessible tty lead to different remedies. A non-serial device does not wait for tty."
+    },
+    {
+      "id": "A104",
+      "wave": "W01",
+      "read": "cli/preflight.go docs/test-report/m0-lab.md",
+      "action": "Report host and importer prerequisites separately with read-only checks and effect preview. Distinguish WSL from native Linux.",
+      "proof": "Missing tool on one end yields one named next step. Denied installation leaves both machines unchanged."
+    },
+    {
+      "id": "A105",
+      "wave": "W01",
+      "read": "agent/platform/probe.go docs/general-usb-support.md",
+      "action": "Describe CDC, HID, debug and vendor functions as children of one transferable unit. Show capability and risk individually.",
+      "proof": "A CMSIS-DAP plus CDC unit shows both interfaces and cannot grant two partial leases."
+    },
+    {
+      "id": "A201",
+      "wave": "W02",
+      "read": "agent/mesh/lease.go",
+      "action": "Separate uncertain renewal from confirmed loss. Use bounded recovery within valid ownership and stop at the lease fence.",
+      "proof": "Drop one reply then confirm. A later expired generation cannot detach a new owner."
+    },
+    {
+      "id": "A202",
+      "wave": "W02",
+      "read": "agent/mesh/approval.go agent/mesh/pair.go",
+      "action": "Show scoped owner, reason, requested duration and explicit return request. Keep permission and lease decisions separate.",
+      "proof": "Two claimants and a revoked peer produce a single valid owner. Denial has a readable reason."
+    },
+    {
+      "id": "A203",
+      "wave": "W02",
+      "read": "agent/mesh/lease.go agent/mesh/discovery.go",
+      "action": "Reconcile local identity and last confirmed importer after sleep, reboot or re-enumeration. Require confirmation for changed descriptors.",
+      "proof": "Replug the same unit and a lookalike. Recovery offers only a confirmed match, never repeats an operation."
+    },
+    {
+      "id": "A204",
+      "wave": "W02",
+      "read": "agent/mesh/metrics.go agent/mesh/api.go",
+      "action": "Record step timestamps and separate transport, function and client states. Mask identifiers in exported timelines.",
+      "proof": "A slow driver eventually binds. An unavailable application remains unverified despite successful import."
+    },
+    {
+      "id": "A205",
+      "wave": "W02",
+      "read": "agent/mesh/lease.go agent/platform/usbip.go",
+      "action": "Reconcile detach, unexport, driver rebind and local availability as separate steps. Offer a bounded retry of the failed step.",
+      "proof": "Repeat release after importer disappearance. Do not unbind a new owner or claim recovery before a local check."
+    },
+    {
+      "id": "A301",
+      "wave": "W03",
+      "read": "agent/platform/windows agent/platform/linux",
+      "action": "Map unit to active COM or tty and application lock. Provide a non-writing port check, reconnect instructions and port change notice.",
+      "proof": "COM changes while an old handle persists. Name the new port and require the user to reopen the client."
+    },
+    {
+      "id": "A302",
+      "wave": "W03",
+      "read": "agent/platform/classifier.go docs/general-usb-support.md",
+      "action": "Warn about exclusive input loss, required fallback and driver conflicts. Limit checks to device metadata.",
+      "proof": "A sole input device and a composite HID have different warnings. No key events are recorded."
+    },
+    {
+      "id": "A303",
+      "wave": "W03",
+      "read": "docs/general-usb-support.md agent/platform/probe.go",
+      "action": "Separate native probe, vendor driver, approved debug service and target readiness for ST-Link, J-Link and CMSIS-DAP candidates.",
+      "proof": "A driver-only success never confirms a target. Service-only mode cannot be reported as full USB."
+    },
+    {
+      "id": "A304",
+      "wave": "W03",
+      "read": "agent/esp/flasher.go agent/esp/manifest.go",
+      "action": "Split manifest validation, target match, segment plan, progress, verification and post-boot checks. Mark uncertain writes and require inspection.",
+      "proof": "Reject overlap and chip mismatch before write. Drop the simulated link mid-segment. No automatic replay."
+    },
+    {
+      "id": "A305",
+      "wave": "W03",
+      "read": "agent/esp/monitor.go agent/mesh/tap.go",
+      "action": "Separate observation from ownership. Release idle readers, bound buffers and synchronize close with outstanding reads.",
+      "proof": "Reconnect two viewers, close during a read and detach the last viewer. No stuck handle or unexpected reset."
+    },
+    {
+      "id": "A401",
+      "wave": "W04",
+      "read": "web/static/app.js",
+      "action": "Present only valid modes with owner, effect, current readiness, safe stop and one recommended recovery action.",
+      "proof": "Pick serial-only and whole-device examples. Incompatible mode cannot silently fall through."
+    },
+    {
+      "id": "A402",
+      "wave": "W04",
+      "read": "desktop/main.cjs desktop/startup.js",
+      "action": "Report startup phase, matched agent version, busy local endpoint and retry with a local diagnostic preview.",
+      "proof": "Stop the daemon and start a mismatched one. Show a targeted recovery without spawning duplicates."
+    },
+    {
+      "id": "A403",
+      "wave": "W04",
+      "read": "cli/managed.go agent/mesh/metrics.go",
+      "action": "Generate an opt-in case file with role, OS, versions, step timings, native error and actions already tried. Preview redactions.",
+      "proof": "Two distinct failures remain diagnosable. No keys, personal peer names, payload or full serial in export."
+    },
+    {
+      "id": "A404",
+      "wave": "W04",
+      "read": "scripts/build.ps1 scripts/release.ps1 docs/desktop-packaging.md",
+      "action": "Inventory shipped helpers per OS and architecture. Preserve user configuration and show migration or rollback on mismatch.",
+      "proof": "Check both amd64 and arm64 package manifests. A missing advertised helper fails packaging."
+    },
+    {
+      "id": "A405",
+      "wave": "W04",
+      "read": "docs/test-report/m0-lab.md docs/test-report/general-usb-lab.md",
+      "action": "Create a versioned compatibility ledger with stock-tool control, reconnect trials, function result and hardware evidence link.",
+      "proof": "Simulated, upstream candidate and physical results stay separate. An old driver row cannot promote another OS."
+    }
+  ]
+}
