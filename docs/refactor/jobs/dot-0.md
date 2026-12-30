@@ -21,8 +21,10 @@ Use the existing entry point where owned. When shared wiring belongs to G100, na
 
 WAVE: W00
 SAU: U100
-SUA: docs/refactor/evidence/**
+SUA: docs/refactor/evidence/** agent/mesh/tunnel.go
 HD: C1 C2 C3 C4 T2
+
+A one-time owner-approved W00 maintenance exception (2026-12-30 20:43:55 ICT) permits only the existing followLease race fix in agent/mesh/tunnel.go. The full gate and all required race tests remain mandatory. No feature or another product path is authorized by this exception.
 
 Pin the build environment, initial symptom, evidence and the exit checks for the first slice. Review the branch ledger.
 
