@@ -1,0 +1,118 @@
+// This test is overlaid into the unmodified CLI package by the offline runner.
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"testing"
+
+	"github.com/anmh1205/anyusb/agent/core"
+	"github.com/anmh1205/anyusb/agent/platform"
+)
+
+type waveInventory struct {
+	platform.Adapter // Every entry point except these two queries is forbidden.
+	dev              []platform.Device
+	imp              platform.Import
+	interrupted      bool
+}
+
+func (f *waveInventory) ListLocalDevices(context.Context) ([]platform.Device, error) {
+	return f.dev, nil
+}
+func (f *waveInventory) ListImports(context.Context) ([]platform.Import, error) {
+	if f.interrupted {
+		return nil, fmt.Errorf("%w: inventory interrupted", platform.ErrUnavailable)
+	}
+	return []platform.Import{platform.FinalizeImport(f.imp)}, nil
+}
+
+type waveTransport struct{ h http.Handler }
+
+func (r waveTransport) RoundTrip(q *http.Request) (*http.Response, error) {
+	if q.Method != http.MethodGet || (q.URL.Path != "/v1/devices" && q.URL.Path != "/v1/imports") {
+		return nil, fmt.Errorf("unexpected request %s %s", q.Method, q.URL.Path)
+	}
+	w := httptest.NewRecorder()
+	r.h.ServeHTTP(w, q)
+	return w.Result(), nil
+}
+
+func TestOfflineW00Journey(t *testing.T) {
+	var fixture struct {
+		Cases []struct {
+			Name    string
+			ID, Bus []string
+			Binding string
+		}
+	}
+	raw, err := os.ReadFile(os.Getenv("ANYUSB_BASELINE_MANIFEST"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	if len(fixture.Cases) < 2 {
+		t.Fatal("two independent inputs required")
+	}
+	for _, v := range fixture.Cases {
+		t.Run(v.Name, func(t *testing.T) {
+			if len(v.ID) != 2 || len(v.Bus) != 2 || v.ID[0] == v.ID[1] || v.Bus[0] == v.Bus[1] || v.Binding == "" {
+				t.Fatal("invalid fixture")
+			}
+			f := &waveInventory{}
+			for i := 0; i < 2; i++ {
+				f.dev = append(f.dev, platform.Device{ID: v.ID[i], BusID: v.Bus[i], VendorID: "1209", ProductID: "a11b", Serial: "fixture-duplicate"})
+			}
+			c := client{http: &http.Client{Transport: waveTransport{core.Handler(f, core.Options{})}}}
+			var buf bytes.Buffer
+			if err := list(context.Background(), c, nil, &buf, true); err != nil {
+				t.Fatal(err)
+			}
+			var rows []platform.Device
+			if err := json.Unmarshal(buf.Bytes(), &rows); err != nil || len(rows) != 2 {
+				t.Fatalf("bad list: %s %v", buf.String(), err)
+			}
+			for i, r := range rows {
+				if r.ID != v.ID[i] || r.BusID != v.Bus[i] || r.VendorID != "1209" || r.ProductID != "a11b" || r.Serial != "fixture-duplicate" || r.Exported {
+					t.Fatalf("identity mismatch: %+v", r)
+				}
+			}
+			// The importer is a separate observation, not inferred from the host list.
+			f.imp = platform.Import{Port: 1, State: "attached", RemoteBusID: v.Bus[1], Bindings: []platform.LocalBinding{{Kind: "serial", ID: v.Binding, Status: "ready"}}}
+			observe := func(want string, ports []string) {
+				t.Helper()
+				buf.Reset()
+				if err := list(context.Background(), c, []string{"--imports"}, &buf, true); err != nil {
+					t.Fatal(err)
+				}
+				var imports []platform.Import
+				if err := json.Unmarshal(buf.Bytes(), &imports); err != nil || len(imports) != 1 {
+					t.Fatalf("bad imports: %s %v", buf.String(), err)
+				}
+				got := imports[0]
+				if got.RemoteBusID != v.Bus[1] || got.Readiness != want || !slices.Equal(got.SerialPorts, ports) {
+					t.Fatalf("importer observation: got %q %q %v, want %q %q %v", got.RemoteBusID, got.Readiness, got.SerialPorts, v.Bus[1], want, ports)
+				}
+			}
+			observe("ready", []string{v.Binding})
+			f.imp.Bindings[0].Status = "driver_missing"
+			observe("driver_missing", nil)
+			f.interrupted = true
+			buf.Reset()
+			if err := list(context.Background(), c, []string{"--imports"}, &buf, true); err == nil || err.Error() != "USB/IP backend unavailable: inventory interrupted" || buf.Len() != 0 {
+				t.Fatalf("interruption reported data/success: %q %v", buf.String(), err)
+			}
+			f.interrupted = false
+			f.imp.Bindings = nil
+			observe("attached", nil)
+		})
+	}
+}
