@@ -550,10 +550,11 @@ func (n *Node) followLease(ctx context.Context, session *connection, client *htt
 	_, port, _ := net.SplitHostPort(address)
 	tunnelDone := make(chan struct{})
 	tunnelWake := make(chan struct{}, 1)
-	go func() {
+	// The renewal loop replaces le; the listener belongs to the original lease.
+	go func(leaseID string) {
 		defer close(tunnelDone)
-		n.acceptLocal(lifetime, session, listener, peer, le.ID, client, tunnelWake)
-	}()
+		n.acceptLocal(lifetime, session, listener, peer, leaseID, client, tunnelWake)
+	}(le.ID)
 	defer func() {
 		cancelLifetime()
 		listener.Close()
